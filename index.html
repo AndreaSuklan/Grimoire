@@ -335,8 +335,10 @@ const EFFECT_GROUPS=[
  ["Combat",[["ac","Armor Class"],["init","Initiative"],["speed","Speed"],["hpmax","Max HP"],["passive","Passive senses"],
   ["atk.all","All weapon attack rolls"],["atk.melee","Melee attack rolls"],["atk.ranged","Ranged attack rolls"],
   ["dmg.all","All weapon damage"],["dmg.melee","Melee damage"],["dmg.ranged","Ranged damage"],
-  ["dmg.any","Any attack damage (weapons and spells)"]]],
+  ["dmg.any","Any attack damage (weapons, spells, abilities that hit)"]]],
  ["Spellcasting",[["spell.dc","Spell save DC"],["spell.atk","Spell attack rolls"],["dmg.spell","Spell damage (Spell attacks)"]]],
+ ["Abilities (damaging features)",[["ability.dc","Ability save DC"],["ability.atk","Ability attack rolls"],["dmg.ability","Ability damage"]]],
+ ["Healing",[["heal","Healing you give (Healing section)"]]],
  ["Resistances & immunities",[...DMG_TYPES.map(t=>["resist."+t,"Resist "+t]),...DMG_TYPES.map(t=>["immune."+t,"Immune to "+t]),...DMG_TYPES.map(t=>["vuln."+t,"Vulnerable to "+t])]],
  ["Condition immunities",CONDITIONS.map(cd=>["condimm."+cd,"Immune: "+cd])],
  ["Custom defenses (type the text as value)",[["custom.resist","Custom resistance…"],["custom.immune","Custom immunity…"],["custom.vuln","Custom vulnerability…"]]]];
@@ -923,6 +925,7 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   /* lists */
   c.attacks=_arr(c.attacks,[]).filter(a=>a&&a.name);
   c.features=_arr(c.features,[]).filter(f=>f&&f.name);
+  c.heals=_arr(c.heals,[]).filter(h=>h&&typeof h.name==="string"&&h.name.trim());
   c.profs=_obj(c.profs,{});
   ["armor","weapons","tools","languages"].forEach(k=>c.profs[k]=c.profs[k]||"");
   c.notes=typeof c.notes==="string"?c.notes:"";
@@ -952,6 +955,7 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   c.updated=+c.updated||Date.now();
   /* per-entry upgrades */
   c.features.forEach(f=>{
+    if(typeof f.id!=="string"||!f.id)f.id=uid(); /* stable id: ability attacks and healing link to it, so renaming is safe */
     f.fav=!!f.fav;f.hidden=!!f.hidden;
     if(f.hidden)f.fav=false;
     if(f.grants){
@@ -964,9 +968,10 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
     if(f.slotCast===undefined&&detectSlotCast(f.desc))f.slotCast=true;});
   c.attacks.forEach(a=>{
     if(!a.dmgParts){a.dmgParts=a.damage?[{d:a.damage,t:a.type||""}]:[];delete a.damage;delete a.type;}
-    if(!["melee","ranged","spell"].includes(a.kind))a.kind="melee";
-    if(a.kind!=="spell"||!ABILITIES.includes(a.save))delete a.save;
+    if(!["melee","ranged","spell","ability"].includes(a.kind))a.kind="melee";
+    if(!resolvesLikeSpell(a)||!ABILITIES.includes(a.save))delete a.save;
     sanitizeSpellAtk(a);});
+  c.heals.forEach(sanitizeHeal);
   /* Items need a stable id: attacks used to link by name, so the first rename or re-save
      orphaned the link. Backfill the id and re-point any attack that used the old key. */
   inv.items.forEach(it=>{
@@ -978,9 +983,15 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
 /* Spell-attack fields only live on spell attacks, and only in a shape the math understands — a bad value is
    dropped (the attack falls back to the plain behaviour) instead of turning into NaN dice or endless rays. */
 function sanitizeSpellAtk(a){
-  const SP=["spellRef","spellLevel","useCasting","autoHit","onSave","onSaveText","cond","condNote","rays","upRays","cantripScale"];
+  const SP=["spellRef","spellLevel","useCasting","upRays","cantripScale"],RES=["autoHit","onSave","onSaveText","cond","condNote","rays"],AB=["featId","tiers"];
   (a.dmgParts||[]).forEach(p=>{if(a.kind!=="spell"||typeof p.up!=="string"||!/^\s*\d*d\d+\s*$/i.test(p.up))delete p.up;});
-  if(a.kind!=="spell"){SP.forEach(k=>delete a[k]);return;}
+  if(!resolvesLikeSpell(a))RES.forEach(k=>delete a[k]);
+  if(a.kind!=="ability")AB.forEach(k=>delete a[k]);
+  else{if(typeof a.featId!=="string"||!a.featId)delete a.featId;
+    if(a.tiers!==undefined){a.tiers=sanitizeTiers(a.tiers);if(!a.tiers.length)delete a.tiers;}
+    delete a.magic;delete a.ammoId;delete a.mastery;}
+  if(a.kind!=="spell"){SP.forEach(k=>delete a[k]);
+    if(a.kind!=="ability")return;}
   if(typeof a.spellRef!=="string"||!a.spellRef.trim())delete a.spellRef;
   if(a.spellLevel!==undefined){const l=Math.floor(+a.spellLevel);if(l>=0&&l<=9)a.spellLevel=l;else delete a.spellLevel;}
   if(a.useCasting!==undefined)a.useCasting=!!a.useCasting;
@@ -992,6 +1003,17 @@ function sanitizeSpellAtk(a){
   if(a.rays!==undefined){const r=Math.floor(+a.rays);if(r>1&&r<=20)a.rays=r;else delete a.rays;}
   if(a.upRays!==undefined){const r=Math.floor(+a.upRays);if(r>0&&r<=10)a.upRays=r;else delete a.upRays;}
   if(!["dice","rays"].includes(a.cantripScale))delete a.cantripScale;}
+/* Healing section entry: {name, amt ("1d10", "1d4+wis"), temp (gives temporary HP), featId | spellRef (+spellLevel),
+   tiers (feature: more dice at character levels), up (spell: dice per slot level above), notes}. */
+function sanitizeHeal(h){
+  h.name=h.name.trim();h.amt=typeof h.amt==="string"?h.amt.trim():"";
+  h.temp=!!h.temp;if(!h.temp)delete h.temp;
+  if(typeof h.notes!=="string"||!h.notes)delete h.notes;
+  if(typeof h.featId!=="string"||!h.featId)delete h.featId;
+  if(typeof h.spellRef!=="string"||!h.spellRef.trim()||h.featId)delete h.spellRef;
+  if(h.spellLevel!==undefined){const l=Math.floor(+h.spellLevel);if(l>=1&&l<=9&&!h.featId)h.spellLevel=l;else delete h.spellLevel;}
+  if(typeof h.up!=="string"||!DIE_RE.test(h.up)||!(h.spellRef||h.spellLevel))delete h.up;
+  if(h.tiers!==undefined){h.tiers=h.spellRef||h.spellLevel?[]:sanitizeTiers(h.tiers);if(!h.tiers.length)delete h.tiers;}}
 function cur(){return db.characters.find(c=>c.id===db.currentId)||null;}
 
 function newCharacter(){
@@ -1004,7 +1026,7 @@ function newCharacter(){
     ac:10, initMisc:0, speed:30,
     deathSaves:{s:0,f:0}, inspiration:false, conditions:[], exhaustion:0,
     defenses:{dmg:{},condimm:[],custom:[]},
-    attacks:[],
+    attacks:[],heals:[],
     spellcasting:{ability:"int",slots:Object.fromEntries([1,2,3,4,5,6,7,8,9].map(l=>[l,{max:0,used:0}])),pact:{level:1,max:0,used:0},spells:[]},
     inventory:{items:[],currency:{cp:0,sp:0,ep:0,gp:0,pp:0}},
     features:[], profs:{armor:"",weapons:"",tools:"",languages:""}, notes:"",
@@ -1314,8 +1336,9 @@ function effectsFor(c,target,ctx){
     if(e.dt&&!(ctx&&ctx.dt&&e.dt.some(x=>ctx.dt.includes(x))))return false;
     if(e.t===target)return true;
     const [d,k]=e.t.split(".");
+    if(d==="dmg"&&k==="any"&&target==="dmg.ability")return !!(ctx&&ctx.roll); /* abilities: only when they hit with an attack roll */
     if(d==="dmg"&&k==="any")return dom==="dmg"&&target!=="dmg.any"; /* any attack damage: weapons and spells */
-    if(target==="dmg.spell")return false; /* "All weapon damage" (dmg.all) is for weapons only */
+    if(target==="dmg.spell"||target==="dmg.ability")return false; /* "All weapon damage" (dmg.all) is for weapons only */
     return d===dom&&k==="all"&&target!==dom+".all";});}
 const fxSrc=(c,e)=>e.src+(e.on&&!e.on.self?" → "+scopeLabel(c,e.on):"");
 function bonusDetail(c,target,ctx){
@@ -1476,46 +1499,49 @@ function explainSpell(which){const c=cur();const ab=c.spellcasting.ability;
 /* Tap an attack: two sections, To hit and Damage, with every bonus on its own named line. Only what is
    active right now is listed (Rage shows only while raging and only for Strength attacks), so the totals
    here always match the numbers on Main and what the dice buttons roll. */
-function attackBreakdown(c,a,lvl){const ctx=atkCtx(a,c);const spell=isSpellAtk(a);const plan=spellPlan(c,a,lvl);
+function attackBreakdown(c,a,lvl){const ctx=atkCtx(a,c);const spell=isSpellAtk(a),abil=isAbilityAtk(a);const plan=spellPlan(c,a,lvl);
   const hit=[];
-  if(isSaveSpell(a)){ /* resolved by the target's saving throw: explain the DC instead of a to-hit */
-    hit.push(["Base",8],["Proficiency",profBonus(c)]);
-    if(ctx.ab)hit.push([ABL_NAMES[ctx.ab]+" modifier"+(a.useCasting?" (casting ability)":""),amod(c,ctx.ab)]);
+  if(isSaveAtk(a)){ /* resolved by the target's saving throw: explain the DC instead of a to-hit */
+    hit.push(["Base",8]);if(dcProf(c,a))hit.push(["Proficiency",profBonus(c)]);
+    if(ctx.ab)hit.push([ABL_NAMES[ctx.ab]+" modifier"+(spell&&a.useCasting?" (casting ability)":""),amod(c,ctx.ab)]);
     if(+a.bonusMisc)hit.push(["Misc",+a.bonusMisc]);
-    bonusDetail(c,"spell.dc",ctx).forEach(b=>hit.push([esc(b.src),b.v]));}
-  else if(!isAutoSpell(a)){
+    bonusDetail(c,dcTarget(a),ctx).forEach(b=>hit.push([esc(b.src),b.v]));}
+  else if(!isAutoAtk(a)){
     if(ctx.ab)hit.push([ABL_NAMES[ctx.ab]+" modifier"+(spell&&a.useCasting?" (casting ability)":""),amod(c,ctx.ab)]);
     if(attackProf(c,a))hit.push(["Proficiency",profBonus(c)]);
     if(+a.bonusMisc)hit.push(["Misc",+a.bonusMisc]);
-    if(+a.magic&&!spell)hit.push(["Magic weapon",+a.magic]);
+    if(+a.magic&&isWeaponAtk(a))hit.push(["Magic weapon",+a.magic]);
     bonusDetail(c,atkTarget(a),ctx).forEach(b=>hit.push([esc(b.src),b.v]));}
-  const hitDice=isSaveSpell(a)||isAutoSpell(a)?[]:buffD20Extras(c,"attack");
+  const hitDice=isSaveAtk(a)||isAutoAtk(a)?[]:buffD20Extras(c,"attack");
   hitDice.forEach(b=>hit.push([esc(b.ic+" "+b.name),b.dice.startsWith("-")?b.dice:"+"+b.dice]));
   const dmg=[];
   (a.dmgParts||[]).forEach((p,j)=>{const r=parseDmg(c,p.d); /* base dice: scaling gets its own lines below */
-    if(r.dice)dmg.push([j===0?(spell?"Spell dice":"Weapon dice"):"Extra dice",r.dice+(p.t?" "+p.t:"")]);
+    if(r.dice)dmg.push([j===0?(spell?"Spell dice":abil?"Dice":"Weapon dice"):"Extra dice",r.dice+(p.t?" "+p.t:"")]);
     r.terms.forEach(t=>dmg.push([esc(t.label)+(r.dice?"":p.t?" ("+esc(p.t)+")":""),t.v]));
     if(r.bad.length)dmg.push(["⚠️ Not understood, ignored: "+esc(r.bad.join(", "))+" — edit the attack","—"]);});
+  if(abil&&plan.steps>0)dmg.push(["Character level "+totalLevel(c)+" (more dice at "+a.tiers.join(", ")+")","+"+plan.steps+" di"+(plan.steps>1?"ce":"e")+" per row"]);
   if(spell&&plan.tier>1&&a.cantripScale==="dice")dmg.push(["Cantrip upgrade (character level "+totalLevel(c)+")","×"+plan.tier+" dice"]);
   if(spell&&plan.above>0&&(a.dmgParts||[]).some(p=>p.up))
     dmg.push(["Upcast: level "+plan.lvl+" slot (+"+plan.above+")",a.dmgParts.filter(p=>p.up).map(p=>"+"+scaleDice(p.up,plan.above)+(p.t?" "+p.t:"")).join(", ")]);
   if(ctx.ab&&a.addAbility)dmg.push([ABL_NAMES[ctx.ab]+" modifier",amod(c,ctx.ab)]);
-  if(+a.magic&&!spell)dmg.push(["Magic weapon",+a.magic]);
+  if(+a.magic&&isWeaponAtk(a))dmg.push(["Magic weapon",+a.magic]);
   bonusDetail(c,dmgTarget(a),ctx).forEach(b=>dmg.push([esc(b.src)+dtLabel(b.dt),b.v]));
   attackDiceExtras(c,a).forEach(b=>dmg.push([esc(b.label),b.dice+(b.t?" "+b.t:"")]));
   if(plan.rays>1){const why=[];
     if(plan.tier>1&&a.cantripScale==="rays")why.push("cantrip upgrade");
     if(plan.above>0&&+a.upRays)why.push("upcast +"+plan.above*(+a.upRays));
     dmg.push(["Number of hits (rays, beams, darts…)"+(why.length?" — "+why.join(", "):""),"×"+plan.rays]);}
-  return {hit,hitTotal:isSaveSpell(a)?attackHitLabel(c,a):isAutoSpell(a)?"Hits automatically":fmt(attackBonus(c,a))+hitDice.map(b=>b.dice.startsWith("-")?" "+b.dice:" +"+b.dice).join(""),
-    hitTitle:isSaveSpell(a)?"🎯 Save DC":"🎯 To hit",
+  return {hit,hitTotal:isSaveAtk(a)?attackHitLabel(c,a):isAutoAtk(a)?"Hits automatically":fmt(attackBonus(c,a))+hitDice.map(b=>b.dice.startsWith("-")?" "+b.dice:" +"+b.dice).join(""),
+    hitTitle:isSaveAtk(a)?"🎯 Save DC":"🎯 To hit",
     dmg,dmgTotal:attackDmgLabel(c,a,true,lvl)||"—",plan};}
 /* lvl: the slot level to show (spell attacks); cast: it was just cast with that slot (from Cast on the Spells tab) */
 function explainAttack(i,lvl,cast){const c=cur();const a=c.attacks[i];if(!a)return;const b=attackBreakdown(c,a,lvl);const plan=b.plan;
   const sect=(title,rows,total)=>`<h3 style="margin:12px 0 4px">${title}</h3>${fxRows(rows)}
    <div class="skrow" style="border-top:2px solid var(--line)"><div class="nm"><b>Total</b></div><div class="md" style="cursor:default">${total}</div></div>`;
   const ws=surgeNow(c);
-  const rageNoStr=buffOn(c,"Rage")&&atkCtx(a,c).ab!=="str"&&!isSpellAtk(a);
+  const rageNoStr=buffOn(c,"Rage")&&atkCtx(a,c).ab!=="str"&&isWeaponAtk(a);
+  const ft=linkedFeature(c,a);const fi=ft?c.features.indexOf(ft):-1;const fu=featUsesTxt(c,ft);
+  const hi=ft?featHealIndex(c,ft):isSpellAtk(a)&&a.spellRef?spellHealIndex(c,a.spellRef):-1;
   const scales=isSpellAtk(a)&&plan.base>0&&((a.dmgParts||[]).some(p=>p.up)||+a.upRays>0);
   const lvPills=scales?`<div class="filter-pills" style="margin-top:6px">${Array.from({length:10-plan.base},(_,k)=>plan.base+k).map(l=>
     `<button class="pill ${l===plan.lvl?"on":""}" onclick="explainAttack(${i},${l})">Lv ${l}</button>`).join("")}</div>
@@ -1523,19 +1549,22 @@ function explainAttack(i,lvl,cast){const c=cur();const a=c.attacks[i];if(!a)retu
   const sp=linkedSpell(c,a);const out=spellOutcome(a);
   openModal(`<h2>${esc(a.name)} ${XBTN}</h2>
    ${isSpellAtk(a)?`<div class="dim">${plan.base===0?"Cantrip":"Level "+plan.base+" spell"}${cast?` · ✨ cast with a level ${plan.lvl} slot`:""}${sp?" · 🔗 "+esc(sp.name)+" (Spells tab)":""}</div>`:""}
+   ${isAbilityAtk(a)?`<div class="dim">Ability${ft?" · 🔗 "+esc(ft.name)+" (Features)":a.featId?" · ⚠️ its feature is no longer on the Features tab":""}${cast==="use"?" · ✨ 1 use spent":""}${fu?" · "+fu+" left":""}</div>`:""}
    ${lvPills}
    <div class="brk">${sect(b.hitTitle,b.hit,b.hitTotal)}
    ${sect("💥 Damage",b.dmg,b.dmgTotal)}</div>
-   ${out?`<p><b>${isSaveSpell(a)?ABL_NAMES[a.save]+" save":"Effect"}:</b> ${esc(out)}</p>`:""}
+   ${out?`<p><b>${isSaveAtk(a)?ABL_NAMES[a.save]+" save":"Effect"}:</b> ${esc(out)}</p>`:""}
    ${ws&&ws.n===4?`<p class="dim">🗡️ Wild Surge — infused weapon: if this is the weapon you infused, its damage type is force until the rage ends.</p>`:""}
    ${rageNoStr?`<p class="dim">😡 Rage adds no damage here: it only applies to attacks made with Strength.</p>`:""}
    ${a.mastery?`<p><b>⚔️ ${a.mastery} (mastery).</b> ${esc(MASTERIES[a.mastery]||"")}</p>`:""}
-   ${isSaveSpell(a)?`<p class="dim">Each target makes a ${ABL_NAMES[a.save]} saving throw against your DC — there is no attack roll.</p>`:""}
-   ${isAutoSpell(a)?`<p class="dim">No attack roll and no save: it hits automatically.</p>`:""}
-   ${plan.rays>1&&!isAutoSpell(a)&&!isSaveSpell(a)?`<p class="dim">${plan.rays} separate attacks — roll to hit once for each; the damage roll rolls every one.</p>`:""}
+   ${isSaveAtk(a)?`<p class="dim">Each target makes a ${ABL_NAMES[a.save]} saving throw against your DC — there is no attack roll.</p>`:""}
+   ${isAutoAtk(a)?`<p class="dim">No attack roll and no save: it hits automatically.</p>`:""}
+   ${plan.rays>1&&!isAutoAtk(a)&&!isSaveAtk(a)?`<p class="dim">${plan.rays} separate attacks — roll to hit once for each; the damage roll rolls every one.</p>`:""}
    <div class="row" style="margin-top:10px">
-    ${isSaveSpell(a)||isAutoSpell(a)?"":`<button class="btn ghost" onclick="closeModal();rollAttackHit(${i})">🎲 Roll to hit</button>`}
-    ${(a.dmgParts||[]).length?`<button class="btn ghost" onclick="closeModal();rollAttackDamage(${i},${plan.lvl||0})">🎲 Roll damage</button>`:""}</div>
+    ${isSaveAtk(a)||isAutoAtk(a)?"":`<button class="btn ghost" onclick="closeModal();rollAttackHit(${i})">🎲 Roll to hit</button>`}
+    ${(a.dmgParts||[]).length?`<button class="btn ghost" onclick="closeModal();rollAttackDamage(${i},${plan.lvl||0})">🎲 Roll damage</button>`:""}
+    ${fu&&cast!=="use"?`<button class="btn" onclick="useFeature(${fi})">✨ Use</button>`:""}</div>
+   ${hi>=0?healSection(c,hi,plan.lvl||undefined):""}
    <p class="dim" style="margin-top:10px">Bonuses come from features, feats, equipped items and active effects (Main). Only what applies right now is listed.</p>`);}
 function explainHP(){const c=cur();
   const rows=[["Base max HP",+c.hp.max||1]];
@@ -2153,12 +2182,23 @@ function renderMain(){const c=cur();const pb=profBonus(c);
       const hit=attackBonus(c,a);
       const am=ammoItem(c,a);
       return `<div class="li"><div class="li-head">
-        <div class="li-title" onclick="explainAttack(${i})" style="cursor:pointer">${esc(a.name)} <span class="tag">${isSpellAtk(a)?"spell":a.kind==="ranged"?"ranged":"melee"}</span>${a.mastery?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="${esc(MASTERIES[a.mastery]||"")}">${a.mastery}</span>`:""}
-          <div class="li-sub">${attackDmgLabel(c,a)} ${spellOutcomeShort(a)?"· "+esc(spellOutcomeShort(a)):""} ${a.notes?"· "+esc(a.notes):""}${am?` · 🏹 ${+am.qty||0} ${esc(am.name)}`:""}</div></div>
-        <button class="btn ghost small" onclick="rollAttackHit(${i})">${isSaveSpell(a)||isAutoSpell(a)?attackHitLabel(c,a):fmt(hit)}</button>
+        <div class="li-title" onclick="explainAttack(${i})" style="cursor:pointer">${esc(a.name)} <span class="tag">${atkKindLabel(a)}</span>${a.mastery?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="${esc(MASTERIES[a.mastery]||"")}">${a.mastery}</span>`:""}
+          <div class="li-sub">${attackDmgLabel(c,a)} ${spellOutcomeShort(a)?"· "+esc(spellOutcomeShort(a)):""} ${a.notes?"· "+esc(a.notes):""}${am?` · 🏹 ${+am.qty||0} ${esc(am.name)}`:""}${featUsesTxt(c,linkedFeature(c,a))?" · "+featUsesTxt(c,linkedFeature(c,a)):""}</div></div>
+        <button class="btn ghost small" onclick="rollAttackHit(${i})">${isSaveAtk(a)||isAutoAtk(a)?attackHitLabel(c,a):fmt(hit)}</button>
         ${(a.dmgParts||[]).length?`<button class="btn ghost small" onclick="rollAttackDamage(${i})">DMG</button>`:""}
         <button class="iconbtn" onclick="editAttack(${i})">✏️</button>
       </div></div>`;}).join(""):'<div class="empty">No attacks yet — add manually or equip a weapon in Items</div>'}</div>
+  </div>
+
+  <div class="card">
+    <div class="section-head"><h2 style="margin:0">Healing</h2><button class="pill" onclick="editHeal(-1)">＋ Add</button></div>
+    <div>${(c.heals||[]).length?c.heals.map((h,i)=>{const ft=linkedFeature(c,h),sp=linkedHealSpell(c,h);
+      return `<div class="li"><div class="li-head">
+        <div class="li-title" onclick="explainHeal(${i})" style="cursor:pointer">${esc(h.name)} ${ft?'<span class="tag">ability</span>':sp||h.spellLevel?'<span class="tag">spell</span>':""}
+          <div class="li-sub">${healLabel(c,h)}${h.notes?" · "+esc(h.notes):""}${featUsesTxt(c,ft)?" · "+featUsesTxt(c,ft):""}</div></div>
+        <button class="btn ghost small" onclick="rollHeal(${i})">💚</button>
+        <button class="iconbtn" onclick="editHeal(${i})">✏️</button>
+      </div></div>`;}).join(""):'<div class="empty">No healing yet — add it here, or use 💚 on a feature or a spell</div>'}</div>
   </div>
 
   <div class="card">
@@ -2185,6 +2225,167 @@ function renderMain(){const c=cur();const pb=profBonus(c);
   </div>
 
   ${nextXp!==null?`<p class="dim center">XP ${c.xp||0} / ${nextXp} for level ${totalLevel(c)+1}</p>`:""}`;}
+/* ================== ABILITY ATTACKS & HEALING (linked to features / spells) ==================
+   A damaging feature (Holy Breath, Breath Weapon) gets an "ability" attack on Main → Attacks; a feature or spell that
+   heals gets an entry in Main → Healing. Both link by the feature's id (spells: by name, like spell attacks).
+   The feature's own uses are the only counter: Use on the feature spends one and opens what it does. The plain roll
+   buttons on Main never spend anything. Non-damaging features stay on the Features tab only. */
+/* "more dice at levels 5 (2d10), 11 (3d10), and 17" · "+1d6 at levels 6/11/16" → [5,11,17] / [6,11,16] */
+function guessTiers(txt){const m=/(?:increases?|\+\s*\d*d\d+)[^.;]*?\blevels?\s+([^.;]*)/i.exec(String(txt||""));if(!m)return [];
+  return sanitizeTiers((m[1].replace(/\(?\d*d\d+\)?/gi," ").match(/\b\d{1,2}\b/g))||[]);}
+const ABL_WORD=/(strength|dexterity|constitution|intelligence|wisdom|charisma|str|dex|con|int|wis|cha)\b/i;
+/* Best guess at a feature's attack from its text — always shown in the editor to confirm, never saved silently. */
+function guessFeatureAttack(c,f){const txt=String(f.desc||"");
+  const a={name:f.name,kind:"ability",ability:"none",proficient:true,addAbility:false,bonusMisc:0,dmgParts:[],notes:"",
+    featId:featKey(f),_guessed:true};
+  const sv=/\b(strength|dexterity|constitution|intelligence|wisdom|charisma) saving throw/i.exec(txt);
+  if(sv){a.save=sv[1].slice(0,3).toLowerCase();a.onSave=/half as much damage|half damage|damage is halved|for half/i.test(txt)?"half":"none";}
+  const dc=new RegExp("DC\\s*(?:=|equals|of)?\\s*8\\s*(?:\\+|plus)\\s*(?:your\\s*)?"+ABL_WORD.source,"i").exec(txt);
+  if(dc){a.ability=dc[1].slice(0,3).toLowerCase();a.proficient=/proficiency|\bprof\b/i.test(txt.slice(dc.index,dc.index+90));}
+  const seen=new Set();const re=/(\d+d\d+(?:\s*\+\s*\d+)?)\s+(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder) damage/gi;let m;
+  while((m=re.exec(txt))!==null){const t=m[2].toLowerCase();if(seen.has(t))continue;seen.add(t);a.dmgParts.push({d:m[1].replace(/\s+/g,""),t});}
+  if(!a.dmgParts.length){const d=/(\d+d\d+)/i.exec(txt);if(d)a.dmgParts.push({d:d[1],t:""});}
+  const tiers=guessTiers(txt);if(tiers.length)a.tiers=tiers;
+  const cd=new RegExp("\\b(?:is|be|becomes|become|are|falls?|knocked) (?:also )?("+CONDITIONS.join("|")+")\\b","i").exec(txt);
+  if(cd)a.cond=CONDITIONS.find(x=>x.toLowerCase()===cd[1].toLowerCase());
+  const area=/(\d+)[- ](?:foot|feet|ft\.?)[- ](cone|line|radius|sphere|cube|emanation)/i.exec(txt);
+  if(area)a.notes=area[1]+" ft "+area[2].toLowerCase();
+  if(!a.dmgParts.length)a.dmgParts=[{d:"",t:""}];
+  return a;}
+function guessFeatureHeal(c,f){const txt=String(f.desc||"");
+  const h={name:f.name,amt:"",featId:featKey(f),_guessed:true};
+  const m=/regains?\s+(\d+d\d+(?:\s*\+\s*\d+)?)\s+hit points/i.exec(txt);if(m)h.amt=m[1].replace(/\s+/g,"");
+  if(/temporary hit points/i.test(txt)&&!m){const t=/(\d+d\d+(?:\s*\+\s*\d+)?)\s+temporary hit points/i.exec(txt);if(t){h.amt=t[1].replace(/\s+/g,"");h.temp=true;}}
+  if(/heal\w*[^.]*increase|both the damage and the healing/i.test(txt)){const tiers=guessTiers(txt);if(tiers.length)h.tiers=tiers;}
+  return h;}
+function guessSpellHeal(c,s){const txt=String(s.desc||"")+"\n"+String(s.higher||"");
+  const h={name:s.name,amt:"",spellRef:s.name,spellLevel:+s.level||undefined,_guessed:true};
+  const m=/regains?\s+(?:a number of )?(?:hit points equal to )?(\d+d\d+)/i.exec(txt);
+  if(m)h.amt=m[1]+(/\+\s*your spellcasting ability modifier|plus your spellcasting ability modifier/i.test(txt)&&c.spellcasting.ability?"+"+c.spellcasting.ability:"");
+  const up=/(?:healing|hit points)[^.]*increases? by (\d+d\d+) for each (?:spell )?slot level above/i.exec(txt);if(up)h.up=up[1];
+  return h;}
+function setupFeatureAttack(fi){const c=cur();const f=c.features[fi];if(!f)return;
+  const ai=featAttackIndex(c,f);if(ai>=0){editAttack(ai);return;}
+  _atkDraft=guessFeatureAttack(c,f);editAttack(-1);}
+function setupFeatureHeal(fi){const c=cur();const f=c.features[fi];if(!f)return;
+  const hi=featHealIndex(c,f);if(hi>=0){editHeal(hi);return;}
+  _healDraft=guessFeatureHeal(c,f);editHeal(-1);}
+function setupSpellHeal(si){const c=cur();const s=c.spellcasting.spells[si];if(!s)return;
+  const hi=spellHealIndex(c,s.name);if(hi>=0){editHeal(hi);return;}
+  _healDraft=guessSpellHeal(c,s);editHeal(-1);}
+/* After Use on a feature: show what it does (attack first, its healing inside the same window) */
+function openFeatureUse(c,f){const ai=featAttackIndex(c,f),hi=featHealIndex(c,f);
+  if(ai>=0)explainAttack(ai,undefined,"use");else if(hi>=0)explainHeal(hi,undefined,"use");}
+/* The feature's attack / healing on its card (visible while the card is closed); tap for the breakdown */
+function featLinkLines(c,f){const ai=featAttackIndex(c,f),hi=featHealIndex(c,f);let h="";
+  if(ai>=0){const a=c.attacks[ai];const dmg=attackDmgLabel(c,a,true);
+    h+=`<div style="color:var(--accent2);cursor:pointer;margin-top:2px" title="Attack: tap for DC / to hit and damage" onclick="event.stopPropagation();explainAttack(${ai})">⚔️ ${esc(attackHitLabel(c,a))}${dmg?" · "+dmg:""}${isSaveAtk(a)&&a.onSave==="half"?" · half on save":""}</div>`;}
+  if(hi>=0)h+=`<div style="color:var(--green);cursor:pointer;margin-top:2px" title="Healing: tap for the breakdown" onclick="event.stopPropagation();explainHeal(${hi})">💚 ${healLabel(c,c.heals[hi])}</div>`;
+  return h;}
+/* ---- healing math ---- */
+function linkedHealSpell(c,h){return h&&h.spellRef?((c.spellcasting||{}).spells||[]).find(s=>s.name===h.spellRef)||null:null;}
+function healSpellLevel(c,h){const s=linkedHealSpell(c,h);return Math.max(0,Math.min(9,Math.floor(s?(+s.level||0):(+h.spellLevel||0))));}
+/* add n dice of size S: grows a matching die already in the expression ("1d4+wis" + 1d4 → "2d4+wis"), else appends */
+function growDice(expr,up,n){if(!up||!(n>0))return expr;const u=DIE_RE.exec(up);if(!u)return expr;
+  const k=(+u[1]||1)*n;let done=false;
+  const out=String(expr||"").replace(new RegExp("(\\d*)d"+u[2]+"(?!\\d)","i"),(m,q)=>{done=true;return ((+q||1)+k)+"d"+u[2];});
+  return done?out:(expr?expr+"+":"")+k+"d"+u[2];}
+function healCtx(c,h){const sp=linkedHealSpell(c,h);
+  return {atk:true,heal:true,ab:null,dt:[],itemId:null,spell:sp?sp.name:null,cantrip:sp?(+sp.level||0)===0:false,
+    school:sp&&sp.school?String(sp.school).toLowerCase().trim():null};}
+function healPlan(c,h,lvl){let d=h.amt||"";const base=healSpellLevel(c,h);
+  const L=base>0?Math.max(base,Math.min(9,Math.floor(+lvl||base))):0;const above=L-base;
+  const steps=h.spellRef||h.spellLevel?0:tierSteps(c,h.tiers);
+  d=addTierDice(d,steps);if(above>0&&h.up)d=growDice(d,h.up,above);
+  return {d,base,lvl:L,above,steps};}
+function healFlat(c,h,plan){const r=parseDmg(c,plan.d);return r.num+r.terms.reduce((s,t)=>s+t.v,0)+bonusFor(c,"heal",healCtx(c,h));}
+function healLabel(c,h,lvl){const plan=healPlan(c,h,lvl);const r=parseDmg(c,plan.d);const f=healFlat(c,h,plan);
+  const txt=r.diceOnly?r.diceOnly+(f?fmt(f):""):String(f);
+  return esc(txt)+(r.bad.length?" ⚠️":"")+(h.temp?" temp HP":" HP");}
+function healBreakdown(c,h,lvl){const plan=healPlan(c,h,lvl);const rows=[];const r=parseDmg(c,h.amt||"");
+  if(r.dice)rows.push(["Dice",r.dice]);
+  r.terms.forEach(t=>rows.push([esc(t.label),t.v]));
+  if(r.bad.length)rows.push(["⚠️ Not understood, ignored: "+esc(r.bad.join(", "))+" — edit the healing","—"]);
+  if(plan.steps>0)rows.push(["Character level "+totalLevel(c)+" (more dice at "+h.tiers.join(", ")+")","+"+plan.steps+" di"+(plan.steps>1?"ce":"e")]);
+  if(plan.above>0&&h.up)rows.push(["Upcast: level "+plan.lvl+" slot (+"+plan.above+")","+"+scaleDice(h.up,plan.above)]);
+  bonusDetail(c,"heal",healCtx(c,h)).forEach(b=>rows.push([esc(b.src),b.v]));
+  return {rows,total:healLabel(c,h,lvl),plan};}
+function healSection(c,hi,lvl){const h=c.heals[hi];if(!h)return "";const b=healBreakdown(c,h,lvl);
+  return `<h3 style="margin:12px 0 4px">💚 ${h.temp?"Temporary hit points":"Healing"}</h3>${fxRows(b.rows)}
+   <div class="skrow" style="border-top:2px solid var(--line)"><div class="nm"><b>Total</b></div><div class="md" style="cursor:default">${b.total}</div></div>
+   ${h.notes?`<p class="dim">${esc(h.notes)}</p>`:""}
+   <div class="row" style="margin-top:8px"><button class="btn ghost" onclick="closeModal();rollHeal(${hi},${b.plan.lvl||0})">🎲 Roll ${h.temp?"temp HP":"healing"}</button></div>`;}
+function explainHeal(hi,lvl,cast){const c=cur();const h=c.heals[hi];if(!h)return;const plan=healPlan(c,h,lvl);
+  const ft=linkedFeature(c,h);const fi=ft?c.features.indexOf(ft):-1;const fu=featUsesTxt(c,ft);const sp=linkedHealSpell(c,h);
+  const lvPills=plan.base>0&&h.up?`<div class="filter-pills" style="margin-top:6px">${Array.from({length:10-plan.base},(_,k)=>plan.base+k).map(l=>
+    `<button class="pill ${l===plan.lvl?"on":""}" onclick="explainHeal(${hi},${l})">Lv ${l}</button>`).join("")}</div>
+    <div class="dim">Slot level — changes the healing shown and rolled here, spends nothing.</div>`:"";
+  openModal(`<h2>${esc(h.name)} ${XBTN}</h2>
+   <div class="dim">${ft?"🔗 "+esc(ft.name)+" (Features)":sp?"🔗 "+esc(sp.name)+" (Spells tab)":h.featId||h.spellRef?"⚠️ no longer linked":"Not linked"}${cast==="use"?" · ✨ 1 use spent":cast?` · ✨ cast with a level ${plan.lvl} slot`:""}${fu?" · "+fu+" left":""}</div>
+   ${lvPills}<div class="brk">${healSection(c,hi,lvl)}</div>
+   ${fu&&cast!=="use"?`<div class="row" style="margin-top:8px"><button class="btn" onclick="useFeature(${fi})">✨ Use</button></div>`:""}
+   <p class="dim" style="margin-top:10px">Bonuses to healing come from features, items and active effects with the target “Healing you give”.</p>`);}
+function applyTempHP(n){const c=cur();if(!c)return 0;n=Math.max(0,Math.floor(+n||0));
+  if(n<=(+c.hp.temp||0)){toast("🛡️ You keep your "+(+c.hp.temp||0)+" temp HP — temporary hit points don't stack");return 0;}
+  c.hp.temp=n;touch();renderTab();toast("🛡️ You now have "+n+" temp HP");return n;}
+function rollHeal(hi,lvl){const c=cur();const h=c.heals[hi];if(!h)return 0;
+  const plan=healPlan(c,h,lvl);const pr=parseDmg(c,plan.d);
+  if(!pr.diceOnly&&!healFlat(c,h,plan)){toast("No healing amount set");return 0;}
+  const r=(pr.diceOnly&&rollExpr(pr.diceOnly))||{total:0,detail:""};const flat=healFlat(c,h,plan);
+  const total=Math.max(0,r.total+flat);const lvTxt=plan.above>0?" (level "+plan.lvl+")":"";
+  logRoll(h.name+(h.temp?" temp HP":" healing")+lvTxt,total,r.detail);
+  toast(`<div><b>💚 ${esc(h.name)}${lvTxt}</b></div>${bigHtml(total)}
+    <div class="dim">${esc(r.detail)}${flat?" "+fmt(flat):""}</div>
+    <div class="dice-adv">${h.temp?`<button class="pill on" onclick="applyTempHP(${total})">🛡️ Temp HP to me</button>`
+      :`<button class="pill on" onclick="applyHealing(${total});toast('💚 You regain ${total} HP')">💚 Heal me</button>`}
+      <button class="pill" onclick="toast('${h.temp?"Temp HP":"Healing"} given to someone else')">Someone else</button></div>`,9000);
+  return total;}
+/* ---- Healing editor ---- */
+let _healDraft=null;
+function editHeal(i){const c=cur();const h=i>=0?c.heals[i]:(_healDraft||{name:"",amt:""});const guessed=i<0&&_healDraft&&_healDraft._guessed;_healDraft=null;
+  const feats=c.features||[],spells=(c.spellcasting.spells||[]);
+  const link=h.featId?"f:"+h.featId:h.spellRef?"s:"+h.spellRef:"";
+  const lost=link&&!(h.featId?featById(c,h.featId):spells.some(s=>s.name===h.spellRef));
+  openModal(`<h2>${i>=0?"Edit":"New"} healing ${XBTN}</h2>
+   ${guessed?`<p class="dim" style="margin-top:0">✨ Filled in from the text — check the amount and the scaling before saving.</p>`:""}
+   <label>Name</label><input id="hlName" value="${esc(h.name)}"><div class="spacer"></div>
+   <label>Linked to</label><select id="hlLink" onchange="healEdShow()"><option value="">Not linked</option>
+    ${feats.length?`<optgroup label="Features (Use spends its uses)">${feats.map(f=>`<option value="f:${esc(featKey(f))}" ${link==="f:"+f.id?"selected":""}>${esc(f.name)}</option>`).join("")}</optgroup>`:""}
+    ${spells.length?`<optgroup label="Spells (Cast spends a slot)">${spells.map(s=>`<option value="s:${esc(s.name)}" data-lv="${+s.level||0}" ${link==="s:"+s.name?"selected":""}>${esc(s.name)} (${s.level?"lv "+s.level:"cantrip"})</option>`).join("")}</optgroup>`:""}
+    ${lost?`<option value="" selected>⚠️ ${esc(h.featId?"its feature":h.spellRef)} — no longer on your sheet</option>`:""}</select>
+   <div class="spacer"></div>
+   <div class="grid2">
+    <div><label>Amount</label><input id="hlAmt" value="${esc(h.amt||"")}" placeholder="1d10, 1d4+wis, level*5…"></div>
+    <div style="display:flex;align-items:flex-end;padding-bottom:4px"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin:0">
+      <input type="checkbox" id="hlTemp" ${h.temp?"checked":""}> Gives temporary HP instead</label></div></div>
+   <div class="spacer"></div>
+   <div class="hlTierBox"><label>One more die at character levels</label><input id="hlTiers" value="${esc((h.tiers||[]).join(", "))}" placeholder="e.g. 5, 11, 17 — empty = doesn't scale"></div>
+   <div class="hlUpBox"><label>Upcast: + dice per slot level above the spell's level</label><input id="hlUp" value="${esc(h.up||"")}" placeholder="e.g. 1d8"></div>
+   <div class="spacer"></div><label>Notes</label><input id="hlNotes" value="${esc(h.notes||"")}" placeholder="e.g. creatures of your choice in the cone">
+   <div class="spacer"></div><div class="row">
+   ${i>=0?`<button class="btn danger" onclick="cur().heals.splice(${i},1);touch();closeModal();renderTab()">Delete</button>`:""}
+   <button class="btn" onclick="saveHeal(${i})">Save</button></div>`);
+  healEdShow();}
+function healEdShow(){const sel=$("#hlLink");if(!sel)return;const v=sel.value;const opt=sel.selectedOptions[0];
+  const sp=v.startsWith("s:");const lv=sp?+(opt&&opt.dataset.lv||0):0;
+  $(".hlTierBox").style.display=sp?"none":"";$(".hlUpBox").style.display=sp&&lv>0?"":"none";}
+function saveHeal(i){const c=cur();const old=i>=0?c.heals[i]:{};
+  const h={name:$("#hlName").value.trim()||"Healing",amt:$("#hlAmt").value.trim(),notes:$("#hlNotes").value.trim()||undefined};
+  if($("#hlTemp").checked)h.temp=true;
+  if(!h.amt){toast("⚠️ Set how much it heals (e.g. 1d10)");return;}
+  {const bad=dmgRowsBad([{d:h.amt}]);if(bad){toast(bad.replace("Damage not understood","Amount not understood"),6000);return;}}
+  const v=$("#hlLink").value;
+  if(v.startsWith("f:")){const f=featById(c,v.slice(2));if(f){const o=featHealIndex(c,f);
+      if(o>=0&&o!==i){toast("⚠️ "+esc(f.name)+" already has a healing entry — edit that one instead");return;}h.featId=f.id;}}
+  else if(v.startsWith("s:")){const s=(c.spellcasting.spells||[]).find(x=>x.name===v.slice(2));if(s){const o=spellHealIndex(c,s.name);
+      if(o>=0&&o!==i){toast("⚠️ "+esc(s.name)+" already has a healing entry — edit that one instead");return;}
+      h.spellRef=s.name;if(+s.level>0)h.spellLevel=+s.level;}}
+  else if(old.spellLevel&&!v&&old.spellRef===undefined)h.spellLevel=old.spellLevel; /* kept from a removed spell */
+  if(h.spellRef||h.spellLevel){const u=$("#hlUp").value.trim();
+    if(u){if(DIE_RE.test(u))h.up=u.replace(/\s+/g,"");else toast("⚠️ Upcast dice must look like 1d8 — ignored “"+esc(u)+"”",4500);}}
+  else{const t=sanitizeTiers($("#hlTiers").value);if(t.length)h.tiers=t;}
+  sanitizeHeal(h);
+  i>=0?c.heals[i]=h:c.heals.push(h);touch();closeModal();renderTab();}
 /* ================== COMPANIONS / FAMILIARS / SUMMONS / FORMS ================== */
 const COMP_KINDS={
  companion:{ic:"🐺",label:"Companions",one:"Companion",hint:"beast companions, mounts, hirelings"},
@@ -2353,7 +2554,7 @@ function parseDmg(c,expr){const r={dice:"",diceOnly:"",num:0,terms:[],bad:[]};co
   return r;}
 const partFlat=(c,p)=>{const r=parseDmg(c,p.d);return r.num+r.terms.reduce((s,t)=>s+t.v,0);};
 function rollAttackHit(i){const c=cur();const a=c.attacks[i];
-  if(isSaveSpell(a)||isAutoSpell(a)){explainAttack(i);return;} /* nothing to roll: the targets save, or it just hits */
+  if(isSaveAtk(a)||isAutoAtk(a)){explainAttack(i);return;} /* nothing to roll: the targets save, or it just hits */
   const am=ammoItem(c,a);
   let note="";
   if(am){
@@ -2370,27 +2571,57 @@ function rollAttackHit(i){const c=cur();const a=c.attacks[i];
    is exactly the spell save DC. a.spellRef links the attack to a spell on the Spells tab by name: the spell's level
    drives upcasting, and Cast on the spell opens this attack at the slot level spent. */
 const isSpellAtk=a=>!!a&&a.kind==="spell";
-const isSaveSpell=a=>isSpellAtk(a)&&ABILITIES.includes(a.save);
-const isAutoSpell=a=>isSpellAtk(a)&&!isSaveSpell(a)&&!!a.autoHit;
-const atkTarget=a=>isSpellAtk(a)?"spell.atk":"atk."+(a.kind||"melee");
-const dmgTarget=a=>isSpellAtk(a)?"dmg.spell":"dmg."+(a.kind||"melee");
+/* Ability attacks (kind "ability") are damaging features — Holy Breath, Breath Weapon. They resolve like spells
+   (attack roll / saving throw / automatic hit) but use their own bonus pipeline: ability.atk / ability.dc /
+   dmg.ability — never weapon bonuses (atk.all, dmg.all, magic) nor spell bonuses (Radiant Soul, spell DC items).
+   a.featId links the attack to its feature (by the feature's id), whose Use spends one of the feature's uses.
+   a.tiers = character levels at which each damage row gains one more die of its own size (5,11,17 → 2d10, 3d10…). */
+const isAbilityAtk=a=>!!a&&a.kind==="ability";
+const isWeaponAtk=a=>!!a&&!isSpellAtk(a)&&!isAbilityAtk(a);
+const resolvesLikeSpell=a=>isSpellAtk(a)||isAbilityAtk(a); /* attack roll, saving throw or automatic hit */
+const isSaveAtk=a=>resolvesLikeSpell(a)&&ABILITIES.includes(a.save);
+const isAutoAtk=a=>resolvesLikeSpell(a)&&!isSaveAtk(a)&&!!a.autoHit;
+const atkTarget=a=>isSpellAtk(a)?"spell.atk":isAbilityAtk(a)?"ability.atk":"atk."+(a.kind||"melee");
+const dmgTarget=a=>isSpellAtk(a)?"dmg.spell":isAbilityAtk(a)?"dmg.ability":"dmg."+(a.kind||"melee");
+const dcTarget=a=>isAbilityAtk(a)?"ability.dc":"spell.dc";
+const atkKindLabel=a=>isSpellAtk(a)?"spell":isAbilityAtk(a)?"ability":a.kind==="ranged"?"ranged":"melee";
 function attackAbility(c,a){
   if(isSpellAtk(a)&&a.useCasting)return ABILITIES.includes(c.spellcasting.ability)?c.spellcasting.ability:null;
   return a.ability&&a.ability!=="none"?a.ability:null;}
 function attackProf(c,a){return isSpellAtk(a)&&a.useCasting?true:!!a.proficient;}
+/* a spell save DC always includes proficiency; an ability's DC only when it says so (the Proficient box) */
+const dcProf=(c,a)=>isSpellAtk(a)||!!a.proficient;
 /* The attack's own context: which ability it uses and which damage types it deals.
    Effects tied to an ability (Rage → Strength) or to damage types (Radiant Soul → radiant/fire) read it. */
 function atkCtx(a,c){c=c||cur();const dt=[...new Set((a.dmgParts||[]).flatMap(p=>normDt(p.t)||[]))];
   const ctx={atk:true,ab:attackAbility(c,a),dt,itemId:a.itemId||null};
   if(isSpellAtk(a)){const sp=linkedSpell(c,a);ctx.spell=sp?sp.name:null;ctx.cantrip=spellLevelOf(c,a)===0;
     ctx.school=sp&&sp.school?String(sp.school).toLowerCase().trim():null;}
+  if(isAbilityAtk(a))ctx.roll=!isSaveAtk(a)&&!isAutoAtk(a); /* "any attack damage" (Hex) needs a hit: attack rolls only */
   return ctx;}
 function linkedSpell(c,a){
   return isSpellAtk(a)&&a.spellRef?((c.spellcasting||{}).spells||[]).find(s=>s.name===a.spellRef)||null:null;}
 function linkedAttackIndex(c,spellName){return (c.attacks||[]).findIndex(a=>isSpellAtk(a)&&a.spellRef===spellName);}
+/* features get their id lazily too: some code paths push features without one */
+function featKey(f){if(!f.id)f.id=uid();return f.id;}
+function featById(c,id){return id?(c.features||[]).find(f=>f.id===id)||null:null;}
+function linkedFeature(c,x){return x&&x.featId?featById(c,x.featId):null;}
+function featAttackIndex(c,f){return f&&f.id?(c.attacks||[]).findIndex(a=>isAbilityAtk(a)&&a.featId===f.id):-1;}
+function featHealIndex(c,f){return f&&f.id?(c.heals||[]).findIndex(h=>h.featId===f.id):-1;}
+function spellHealIndex(c,spellName){return (c.heals||[]).findIndex(h=>h.spellRef===spellName);}
+/* "2/3 ☀️" for a linked feature that has uses ("" when it is at will) */
+function featUsesTxt(c,f){const mx=maxUses(c,f);if(!f||!mx)return "";
+  return (f.usesLeft??mx)+"/"+mx+" "+(f.recharge==="short"?"🌙":f.recharge==="short1"?"🌙+1":"☀️");}
 /* the linked spell's level wins (it can be edited on the Spells tab); a.spellLevel is the fallback for unlinked attacks */
 function spellLevelOf(c,a){const s=linkedSpell(c,a);
   return Math.max(0,Math.min(9,Math.floor(s?(+s.level||0):(+a.spellLevel||0))));}
+/* character-level tiers for ability attacks / feature healing: [5,11,17] at level 11 → 2 extra dice */
+function tierSteps(c,tiers){const l=totalLevel(c);return (tiers||[]).filter(t=>l>=t).length;}
+/* one more die of the row's own size per step: 1d10 → 3d10, 2d6+con → 3d6+con (the first dice term grows) */
+function addTierDice(expr,steps){if(!(steps>0))return expr;let done=false;
+  return String(expr||"").replace(/(\d*)d(\d+)/i,(m,k,d)=>{done=true;return ((+k||1)+steps)+"d"+d;});}
+function sanitizeTiers(v){const a=(Array.isArray(v)?v:String(v||"").split(/[^0-9]+/)).map(x=>Math.floor(+x)).filter(x=>x>=1&&x<=20);
+  return [...new Set(a)].sort((x,y)=>x-y).slice(0,6);}
 function cantripTier(c){const l=totalLevel(c);return l>=17?4:l>=11?3:l>=5?2:1;}
 const DIE_RE=/^\s*(\d*)d(\d+)\s*$/i;
 function scaleDice(expr,n){return String(expr||"").replace(/(\d*)d(\d+)/gi,(m,k,d)=>((+k||1)*n)+"d"+d);}
@@ -2403,6 +2634,8 @@ function addDice(expr,up,times){if(!up||!(times>0))return expr;
 /* What a spell attack does at a given slot level: final dice per damage part, number of rays/beams/darts,
    and the reasons (upcast, cantrip upgrade) so the breakdown can name them. Weapons pass through unchanged. */
 function spellPlan(c,a,lvl){const parts=(a.dmgParts||[]).map(p=>({...p}));
+  if(isAbilityAtk(a)){const steps=tierSteps(c,a.tiers);parts.forEach(p=>p.d=addTierDice(p.d,steps));
+    return {parts,rays:Math.max(1,Math.floor(+a.rays||1)),base:0,lvl:0,above:0,tier:1,steps};}
   if(!isSpellAtk(a))return {parts,rays:1,base:0,lvl:0,above:0,tier:1};
   const base=spellLevelOf(c,a);
   const L=base>0?Math.max(base,Math.min(9,Math.floor(+lvl||base))):0;
@@ -2418,17 +2651,17 @@ function spellPlan(c,a,lvl){const parts=(a.dmgParts||[]).map(p=>({...p}));
 function attackBonus(c,a){let b=+a.bonusMisc||0;const ab=attackAbility(c,a);
   if(ab)b+=amod(c,ab);
   if(attackProf(c,a))b+=profBonus(c);
-  b+=(isSpellAtk(a)?0:(+a.magic||0))+bonusFor(c,atkTarget(a),atkCtx(a,c));return b;}
+  b+=(isWeaponAtk(a)?(+a.magic||0):0)+bonusFor(c,atkTarget(a),atkCtx(a,c));return b;}
 /* misc bonus means "to hit" on an attack roll and "to the DC" on a save spell */
 function attackSaveDC(c,a){const ab=attackAbility(c,a);
-  return 8+profBonus(c)+(ab?amod(c,ab):0)+(+a.bonusMisc||0)+bonusFor(c,"spell.dc",atkCtx(a,c));}
-function attackHitLabel(c,a){return isSaveSpell(a)?"DC "+attackSaveDC(c,a)+" "+a.save.toUpperCase():isAutoSpell(a)?"Auto":fmt(attackBonus(c,a));}
+  return 8+(dcProf(c,a)?profBonus(c):0)+(ab?amod(c,ab):0)+(+a.bonusMisc||0)+bonusFor(c,dcTarget(a),atkCtx(a,c));}
+function attackHitLabel(c,a){return isSaveAtk(a)?"DC "+attackSaveDC(c,a)+" "+a.save.toUpperCase():isAutoAtk(a)?"Auto":fmt(attackBonus(c,a));}
 function attackDiceExtras(c,a){return diceDetail(c,dmgTarget(a),atkCtx(a,c));} /* Hex, Enlarge… — scoped like any effect */
 /* Flat damage per damage part. Ordinary bonuses ride on the first part; a bonus limited to damage types
    (Radiant Soul) rides on the first part of a matching type, so it is shown — and rolled — where it belongs. */
 function attackDmgFlats(c,a){const parts=a.dmgParts||[];const out=parts.map(()=>0);if(!parts.length)return out;
   const ctx=atkCtx(a,c);
-  out[0]+=isSpellAtk(a)?0:(+a.magic||0);
+  out[0]+=isWeaponAtk(a)?(+a.magic||0):0;
   if(a.addAbility&&ctx.ab)out[0]+=amod(c,ctx.ab);
   bonusDetail(c,dmgTarget(a),ctx).forEach(b=>{
     let j=0;if(b.dt){const k=parts.findIndex(p=>(normDt(p.t)||[]).some(x=>b.dt.includes(x)));if(k>=0)j=k;}
@@ -2437,13 +2670,13 @@ function attackDmgFlats(c,a){const parts=a.dmgParts||[];const out=parts.map(()=>
 function attackDmgExtra(c,a){ /* total flat bonus across the damage parts */
   if(!(a.dmgParts||[]).length){ /* no dice yet: still report the flat bonus (used by the breakdown tests) */
     const ab=attackAbility(c,a);
-    let x=(isSpellAtk(a)?0:(+a.magic||0))+bonusFor(c,dmgTarget(a),atkCtx(a,c));
+    let x=(isWeaponAtk(a)?(+a.magic||0):0)+bonusFor(c,dmgTarget(a),atkCtx(a,c));
     if(a.addAbility&&ab)x+=amod(c,ab);return x;}
   return attackDmgFlats(c,a).reduce((s,x)=>s+x,0);}
 /* Icons of the temporary effects (buffs) that are changing this attack right now, e.g. 😡 while raging. */
 function attackBuffIcons(c,a,which){
   const ics=[];const push=ic=>{if(ic&&!ics.includes(ic))ics.push(ic);};
-  if(which!=="dmg"&&!isSaveSpell(a)&&!isAutoSpell(a)){bonusDetail(c,atkTarget(a),atkCtx(a,c)).forEach(b=>b.buff&&push(b.ic));
+  if(which!=="dmg"&&!isSaveAtk(a)&&!isAutoAtk(a)){bonusDetail(c,atkTarget(a),atkCtx(a,c)).forEach(b=>b.buff&&push(b.ic));
     buffD20Extras(c,"attack").forEach(b=>push(b.ic));}
   if(which!=="hit"){bonusDetail(c,dmgTarget(a),atkCtx(a,c)).forEach(b=>b.buff&&push(b.ic));
     attackDiceExtras(c,a).forEach(b=>push(b.ic));}
@@ -2459,12 +2692,12 @@ function attackDmgLabel(c,a,noIcons,lvl){const plan=spellPlan(c,a,lvl);const par
   return txt+(ics.length?` <span title="includes temporary effects — tap the attack for the breakdown">${ics.join("")}</span>`:"");}
 /* What happens beyond the damage: half on a save, a condition on a hit / failed save. Plain text — the app
    doesn't track enemies, so nothing is applied to anyone. */
-function spellOutcome(a){if(!isSpellAtk(a))return "";const l=[];
-  if(isSaveSpell(a))l.push(a.onSave==="half"?"half damage on a successful save":a.onSave==="text"&&a.onSaveText?"on a successful save: "+a.onSaveText:"no damage on a successful save");
-  if(a.cond||a.condNote)l.push((isSaveSpell(a)?"on a failed save: ":"on a hit: ")+[a.cond,a.condNote].filter(Boolean).join(" — "));
+function spellOutcome(a){if(!resolvesLikeSpell(a))return "";const l=[];
+  if(isSaveAtk(a))l.push(a.onSave==="half"?"half damage on a successful save":a.onSave==="text"&&a.onSaveText?"on a successful save: "+a.onSaveText:"no damage on a successful save");
+  if(a.cond||a.condNote)l.push((isSaveAtk(a)?"on a failed save: ":"on a hit: ")+[a.cond,a.condNote].filter(Boolean).join(" — "));
   return l.join(" · ");}
-function spellOutcomeShort(a){if(!isSpellAtk(a))return "";
-  return [isSaveSpell(a)&&a.onSave==="half"?"half on save":"",a.cond||""].filter(Boolean).join(" · ");}
+function spellOutcomeShort(a){if(!resolvesLikeSpell(a))return "";
+  return [isSaveAtk(a)&&a.onSave==="half"?"half on save":"",a.cond||""].filter(Boolean).join(" · ");}
 function rollAttackDamage(i,lvl){const c=cur();const a=c.attacks[i];
   const plan=spellPlan(c,a,lvl);const parts=plan.parts;if(!parts.length){toast("No damage set");return;}
   let total=0;const lines=[];const fl=attackDmgFlats(c,a);
@@ -2801,24 +3034,31 @@ let _atkDraft=null; /* a prefilled new attack (⚔️ Set up attack on a spell) 
 const ATK_NEW=()=>({name:"",ability:"str",proficient:true,bonusMisc:0,kind:"melee",addAbility:true,magic:0,dmgParts:[{d:"",t:""}],notes:""});
 function editAttack(i){const c=cur();const a=i>=0?c.attacks[i]:(_atkDraft||ATK_NEW());const guessed=i<0&&_atkDraft&&_atkDraft._guessed;_atkDraft=null;
   const spells=(c.spellcasting.spells||[]);
-  const res=isSaveSpell(a)?a.save:isAutoSpell(a)?"auto":"";
+  const res=isSaveAtk(a)?a.save:isAutoAtk(a)?"auto":"";
   openModal(`<h2>${i>=0?"Edit":"New"} attack ${XBTN}</h2>
-   ${guessed?`<p class="dim" style="margin-top:0">✨ Filled in from the spell's text — check the dice, the save and the upcast before saving.</p>`:""}
+   ${guessed?`<p class="dim" style="margin-top:0">✨ Filled in from the ${a.kind==="ability"?"feature":"spell"}'s text — check the dice, the save and the ${a.kind==="ability"?"scaling":"upcast"} before saving.</p>`:""}
    <label>Name</label><input id="atkName" value="${esc(a.name)}"><div class="spacer"></div>
    <div class="grid3">
     <div><label>Ability</label><select id="atkAb"><option value="none" ${a.ability==="none"?"selected":""}>None</option>${ABILITIES.map(x=>`<option value="${x}" ${a.ability===x?"selected":""}>${ABL_NAMES[x]}</option>`).join("")}</select></div>
-    <div><label>Type</label><select id="atkKind" onchange="atkKindChanged(${i})"><option value="melee" ${a.kind!=="ranged"&&a.kind!=="spell"?"selected":""}>Melee</option><option value="ranged" ${a.kind==="ranged"?"selected":""}>Ranged</option><option value="spell" ${a.kind==="spell"?"selected":""}>Spell</option></select></div>
+    <div><label>Type</label><select id="atkKind" onchange="atkKindChanged(${i})"><option value="melee" ${a.kind!=="ranged"&&a.kind!=="spell"&&a.kind!=="ability"?"selected":""}>Melee</option><option value="ranged" ${a.kind==="ranged"?"selected":""}>Ranged</option><option value="spell" ${a.kind==="spell"?"selected":""}>Spell</option><option value="ability" ${a.kind==="ability"?"selected":""}>Ability (feature)</option></select></div>
     <div class="atkWeaponOnly"><label>Magic (+N)</label><input id="atkMagic" type="number" value="${a.magic||0}"></div></div>
-   <div class="atkSpellOnly" style="margin-top:8px">
+   <div class="atkResolve" style="margin-top:8px">
+     <div class="atkAbilOnly"><div class="grid2">
+      <div><label>Feature on the Features tab</label><select id="atkFeatRef"><option value="">Not linked</option>${(c.features||[]).map(f=>`<option value="${esc(featKey(f))}" ${a.featId===f.id?"selected":""}>${esc(f.name)}${maxUses(c,f)?" ("+maxUses(c,f)+" uses)":""}</option>`).join("")}${a.featId&&!featById(c,a.featId)?`<option value="" selected>⚠️ its feature is no longer on the Features tab</option>`:""}</select></div>
+      <div><label>One more die at character levels</label><input id="atkTiers" value="${esc((a.tiers||[]).join(", "))}" placeholder="e.g. 5, 11, 17 — empty = doesn't scale"></div></div>
+      <div class="dim" style="margin-top:3px">Linked: Use on the feature spends one of its uses and opens this attack. Abilities get only “Ability…” bonuses — not weapon or spell ones.</div>
+      <div class="spacer"></div></div>
+     <div class="atkSpellOnly">
      <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px"><input type="checkbox" id="atkUseCast" ${a.useCasting?"checked":""} onchange="atkKindShow()"> Use my spellcasting stats (${esc(String(c.spellcasting.ability||"").toUpperCase())}, proficient — same as the Spells tab)</label>
      <div class="spacer"></div>
      <div class="grid2">
       <div><label>Spell on the Spells tab</label><select id="atkSpellRef" onchange="atkKindShow()"><option value="">Not linked</option>${spells.map(s=>`<option value="${esc(s.name)}" ${a.spellRef===s.name?"selected":""}>${esc(s.name)} (${s.level?"lv "+s.level:"cantrip"})</option>`).join("")}${a.spellRef&&!spells.some(s=>s.name===a.spellRef)?`<option value="" selected>⚠️ ${esc(a.spellRef)} — no longer on the Spells tab</option>`:""}</select></div>
       <div class="atkSpLvBox"><label>Spell level</label><select id="atkSpLv">${[0,1,2,3,4,5,6,7,8,9].map(l=>`<option value="${l}" ${(+a.spellLevel||0)===l?"selected":""}>${l===0?"Cantrip":l}</option>`).join("")}</select></div></div>
-     <div class="spacer"></div>
+     <div class="spacer"></div></div>
      <label>Resolved by</label><select id="atkSave" onchange="atkKindShow()">
-      <option value="">Spell attack roll</option>${ABILITIES.map(x=>`<option value="${x}" ${res===x?"selected":""}>${ABL_NAMES[x]} saving throw (your spell save DC)</option>`).join("")}
+      <option value="">Attack roll</option>${ABILITIES.map(x=>`<option value="${x}" ${res===x?"selected":""}>${ABL_NAMES[x]} saving throw</option>`).join("")}
       <option value="auto" ${res==="auto"?"selected":""}>Hits automatically (no roll, no save)</option></select>
+     <div class="dim" id="atkDcNote" style="margin-top:3px"></div>
      <div class="atkSaveOnly" style="margin-top:6px"><div class="grid2">
       <div><label>On a successful save</label><select id="atkOnSave" onchange="atkKindShow()">
        <option value="half" ${a.onSave==="half"?"selected":""}>Half damage</option>
@@ -2833,11 +3073,11 @@ function editAttack(i){const c=cur();const a=i>=0?c.attacks[i]:(_atkDraft||ATK_N
      <div class="spacer"></div>
      <div class="grid3">
       <div><label>Rays / beams / darts</label><input id="atkRays" type="number" min="1" max="20" value="${Math.max(1,+a.rays||1)}"></div>
-      <div class="atkUpRaysBox"><label>+ per slot level above</label><input id="atkUpRays" type="number" min="0" max="10" value="${+a.upRays||0}"></div>
-      <div class="atkCantripBox"><label>Cantrip upgrade (5/11/17)</label><select id="atkCantrip">
+      <div class="atkUpRaysBox atkSpellOnly"><label>+ per slot level above</label><input id="atkUpRays" type="number" min="0" max="10" value="${+a.upRays||0}"></div>
+      <div class="atkCantripBox atkSpellOnly"><label>Cantrip upgrade (5/11/17)</label><select id="atkCantrip">
        <option value="">None</option><option value="dice" ${a.cantripScale==="dice"?"selected":""}>More damage dice</option>
        <option value="rays" ${a.cantripScale==="rays"?"selected":""}>One more beam each tier</option></select></div></div>
-     <div class="dim" style="margin-top:3px">Spells use your spell attack bonus or save DC and get spell bonuses (e.g. Radiant Soul on radiant/fire damage) — not weapon bonuses.</div></div>
+     <div class="dim atkSpellOnly" style="margin-top:3px">Spells use your spell attack bonus or save DC and get spell bonuses (e.g. Radiant Soul on radiant/fire damage) — not weapon bonuses.</div></div>
    <div class="spacer"></div>
    <div class="grid2">
     <div><label id="atkMiscLbl">Misc to-hit bonus</label><input id="atkMisc" type="number" value="${a.bonusMisc||0}"></div>
@@ -2862,9 +3102,15 @@ function editAttack(i){const c=cur();const a=i>=0?c.attacks[i]:(_atkDraft||ATK_N
   atkKindShow();}
 /* Show the fields that make sense for the chosen attack type (weapons: magic, ammo, mastery; spells: link, how it
    resolves, save outcome, condition, rays, upcast, cantrip upgrade). */
-function atkKindShow(){const sp=($("#atkKind")||{}).value==="spell";const show=(sel,on)=>$$(sel).forEach(e=>e.style.display=on?"":"none");
-  show(".atkSpellOnly",sp);show(".atkWeaponOnly",!sp);
-  if(!sp){show(".atkManualStats",true);const ab=$("#atkAb");if(ab)ab.disabled=false;const m=$("#atkMiscLbl");if(m)m.textContent="Misc to-hit bonus";return;}
+function atkKindShow(){const k=($("#atkKind")||{}).value;const sp=k==="spell",abil=k==="ability";const show=(sel,on)=>$$(sel).forEach(e=>e.style.display=on?"":"none");
+  show(".atkResolve",sp||abil);show(".atkSpellOnly",sp);show(".atkAbilOnly",abil);show(".atkWeaponOnly",!sp&&!abil);
+  if(!sp&&!abil){show(".atkManualStats",true);const ab=$("#atkAb");if(ab)ab.disabled=false;const m=$("#atkMiscLbl");if(m)m.textContent="Misc to-hit bonus";return;}
+  {const save=ABILITIES.includes($("#atkSave").value);
+   show(".atkSaveOnly",save);show(".atkOnSaveTxt",save&&$("#atkOnSave").value==="text");
+   $("#atkCondLbl").textContent=save?"Condition on a failed save":"Condition on a hit";
+   $("#atkMiscLbl").textContent=save?"Misc DC bonus":"Misc to-hit bonus";
+   $("#atkDcNote").textContent=!save?"":sp?"Targets save against your spell save DC.":"DC = 8 + the Ability chosen above + proficiency if Proficient is ticked (e.g. 8 + CON + prof).";}
+  if(abil){show(".atkManualStats",true);$("#atkAb").disabled=false;return;}
   const c=cur();const useCast=$("#atkUseCast").checked;
   const ab=$("#atkAb");ab.disabled=useCast;if(useCast)ab.value=c.spellcasting.ability||ab.value;
   show(".atkManualStats",!useCast);
@@ -2877,6 +3123,7 @@ function atkKindShow(){const sp=($("#atkKind")||{}).value==="spell";const show=(
   $("#atkMiscLbl").textContent=save?"Misc DC bonus":"Misc to-hit bonus";
   show(".atkCantripBox",lv===0);show(".atkUpRaysBox",lv>0);show(".dpU",lv>0);}
 function atkKindChanged(i){const c=cur();
+  if(i<0&&$("#atkKind").value==="ability"){$("#atkProf").checked=true;$("#atkAddAb").checked=false;}
   if(i<0&&$("#atkKind").value==="spell"){ /* sensible defaults for a new spell: casting stats, no ability mod on damage */
     $("#atkUseCast").checked=true;$("#atkAb").value=c.spellcasting.ability||"cha";$("#atkProf").checked=true;$("#atkAddAb").checked=false;}
   atkKindShow();}
@@ -2890,21 +3137,30 @@ function saveAttack(i){const c=cur();
     kind:$("#atkKind").value,magic:+$("#atkMagic").value||0,addAbility:$("#atkAddAb").checked,
     bonusMisc:+$("#atkMisc").value||0,dmgParts:parts,notes:$("#atkNotes").value.trim(),
     ammoId:$("#atkAmmo").value||undefined,mastery:$("#atkMastery").value||undefined};
-  if(a.kind==="spell"){ /* weapon-only fields don't apply to spells */
+  if(a.kind==="spell"||a.kind==="ability"){ /* weapon-only fields don't apply to spells and abilities */
     a.magic=0;delete a.ammoId;delete a.mastery;
-    if($("#atkUseCast").checked){a.useCasting=true;a.ability=c.spellcasting.ability||a.ability;a.proficient=true;}
-    const ref=$("#atkSpellRef").value;const s=ref?(c.spellcasting.spells||[]).find(x=>x.name===ref):null;
-    if(s){const other=linkedAttackIndex(c,s.name);
-      if(other>=0&&other!==i){toast("⚠️ "+esc(s.name)+" already has an attack — edit that one instead");return;}
-      a.spellRef=s.name;}
-    a.spellLevel=s?(+s.level||0):Math.max(0,Math.min(9,+$("#atkSpLv").value||0)); /* fallback if the spell is removed later */
     const sv=$("#atkSave").value;
     if(ABILITIES.includes(sv)){a.save=sv;a.onSave=$("#atkOnSave").value;
       if(a.onSave==="text"){a.onSaveText=$("#atkOnSaveTxt").value.trim();if(!a.onSaveText)a.onSave="none";}}
     else if(sv==="auto")a.autoHit=true;
     const cd=$("#atkCond").value;if(CONDITIONS.includes(cd))a.cond=cd;
     const cn=$("#atkCondNote").value.trim();if(cn)a.condNote=cn;
-    const rays=Math.max(1,Math.min(20,Math.floor(+$("#atkRays").value||1)));if(rays>1)a.rays=rays;
+    const rays=Math.max(1,Math.min(20,Math.floor(+$("#atkRays").value||1)));if(rays>1)a.rays=rays;}
+  if(a.kind==="ability"){
+    if(!parts.length){toast("⚠️ An ability attack needs a damage row — abilities that don't deal damage stay on the Features tab",6000);return;}
+    const f=featById(c,$("#atkFeatRef").value);
+    if(f){const other=featAttackIndex(c,f);
+      if(other>=0&&other!==i){toast("⚠️ "+esc(f.name)+" already has an attack — edit that one instead");return;}
+      a.featId=f.id;}
+    const t=sanitizeTiers($("#atkTiers").value);if(t.length)a.tiers=t;
+    a.dmgParts.forEach(p=>delete p.up);}
+  else if(a.kind==="spell"){
+    if($("#atkUseCast").checked){a.useCasting=true;a.ability=c.spellcasting.ability||a.ability;a.proficient=true;}
+    const ref=$("#atkSpellRef").value;const s=ref?(c.spellcasting.spells||[]).find(x=>x.name===ref):null;
+    if(s){const other=linkedAttackIndex(c,s.name);
+      if(other>=0&&other!==i){toast("⚠️ "+esc(s.name)+" already has an attack — edit that one instead");return;}
+      a.spellRef=s.name;}
+    a.spellLevel=s?(+s.level||0):Math.max(0,Math.min(9,+$("#atkSpLv").value||0)); /* fallback if the spell is removed later */
     if(a.spellLevel>0){const ur=Math.max(0,Math.min(10,Math.floor(+$("#atkUpRays").value||0)));if(ur)a.upRays=ur;}
     else{const cs=$("#atkCantrip").value;if(cs==="dice"||cs==="rays")a.cantripScale=cs;
       a.dmgParts.forEach(p=>delete p.up);} /* cantrips don't upcast */
@@ -3018,9 +3274,9 @@ function renderSpells(){const c=cur();const sc=c.spellcasting;const pb=profBonus
         <div class="li-head" onclick="this.parentElement.classList.toggle('open')">
           ${lv>0&&!s.always&&!s.fromItem?`<input type="checkbox" ${s.prepared?"checked":""} onclick="event.stopPropagation()" onchange="setPrepared(${i},this.checked)" title="Prepared">`:""}
           <div class="li-title">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${s.always?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">always</span>':""}${s.fromItem?`<span class="tag c">🎁 ${esc(s.fromItem)}</span>`:""}${s.fromFeature?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="granted by a feature">📜 ${esc(s.fromFeature)}</span>`:""}
-            <div class="li-sub">${esc(s.time||"")}${s.range?" · "+esc(s.range):""}${s.uses?` · ${s.usesLeft??s.uses}/${s.uses} uses ${s.recharge==="dawn"?"🌅":s.recharge==="short"?"🌙":"☀️"}`:""}${spellAttackLine(c,s)}</div></div>
+            <div class="li-sub">${esc(s.time||"")}${s.range?" · "+esc(s.range):""}${s.uses?` · ${s.usesLeft??s.uses}/${s.uses} uses ${s.recharge==="dawn"?"🌅":s.recharge==="short"?"🌙":"☀️"}`:""}${spellAttackLine(c,s)}${spellHealIndex(c,s.name)>=0?`<div style="color:var(--green);cursor:pointer;margin-top:2px" onclick="event.stopPropagation();explainHeal(${spellHealIndex(c,s.name)})">💚 ${healLabel(c,c.heals[spellHealIndex(c,s.name)])}</div>`:""}</div></div>
           ${s.uses?`<button class="btn small" onclick="event.stopPropagation();castItemSpell(${i})">Cast</button>`
-            :lv>0?`<button class="btn small" onclick="event.stopPropagation();${linkedAttackIndex(c,s.name)>=0?`castSpellAttack(${i})`:`castSpell(${lv},${s.conc?`'${jstr(s.name)}'`:"null"})`}">Cast</button>`:""}
+            :lv>0?`<button class="btn small" onclick="event.stopPropagation();${linkedAttackIndex(c,s.name)>=0||spellHealIndex(c,s.name)>=0?`castSpellAttack(${i})`:`castSpell(${lv},${s.conc?`'${jstr(s.name)}'`:"null"})`}">Cast</button>`:""}
           <button class="iconbtn" onclick="event.stopPropagation();spellMenu(${i})">⋮</button></div>
         <div class="li-body">
           <div class="dim">${esc(s.school||"")} · ${esc(s.components||"")}${s.duration?" · "+esc(s.duration):""}</div>
@@ -3166,6 +3422,7 @@ function spellMenu(i){const c=cur();const s=c.spellcasting.spells[i];const ai=li
   openModal(`<h2>${esc(s.name)} ${XBTN}</h2>
     <button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="closeModal();editCustomSpell(${i})">✏️ Edit</button>
     <button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="closeModal();setupSpellAttack(${i})">⚔️ ${ai>=0?"Edit attack":"Set up attack (damage, save, upcast…)"}</button>
+    <button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="closeModal();setupSpellHeal(${i})">💚 ${spellHealIndex(c,s.name)>=0?"Edit healing":"Set up healing (amount, upcast…)"}</button>
     <button class="btn danger" style="width:100%" onclick="removeSpell(${i})">🗑️ Remove</button>`);}
 /* "Applies to: <spell>" follows a renamed spell — in features, items, custom buffs and the active buff targets. */
 function renameSpellScopes(c,from,to){
@@ -3177,13 +3434,14 @@ function renameSpellScopes(c,from,to){
 /* Removing a spell keeps its attack on Main (you may still want it) but unlinks it; its level is kept for upcasting. */
 function removeSpell(i){const c=cur();const s=c.spellcasting.spells[i];if(!s)return;
   let n=0;(c.attacks||[]).forEach(a=>{if(isSpellAtk(a)&&a.spellRef===s.name){a.spellLevel=+s.level||0;delete a.spellRef;n++;}});
+  (c.heals||[]).forEach(h=>{if(h.spellRef===s.name){if(+s.level>0)h.spellLevel=+s.level;delete h.spellRef;n++;}});
   c.spellcasting.spells.splice(i,1);touch();closeModal();renderTab();
   if(n)toast("🗑️ "+esc(s.name)+" removed — its attack stays on Main (no longer linked)",4000);}
 /* One-line summary of a spell's attack, shown inside the spell card on the Spells tab. */
 /* The spell's attack in its subtitle (visible while the card is closed); tap it for the full breakdown. */
 function spellAttackLine(c,s){const ai=linkedAttackIndex(c,s.name);if(ai<0)return "";const a=c.attacks[ai];
   const dmg=attackDmgLabel(c,a,true);
-  return `<div style="color:var(--accent2);cursor:pointer;margin-top:2px" title="Attack: tap for to hit / DC and damage" onclick="event.stopPropagation();explainAttack(${ai})">⚔️ ${esc(attackHitLabel(c,a))}${dmg?" · "+dmg:""}${isSaveSpell(a)&&a.onSave==="half"?" · half on save":""}</div>`;}
+  return `<div style="color:var(--accent2);cursor:pointer;margin-top:2px" title="Attack: tap for to hit / DC and damage" onclick="event.stopPropagation();explainAttack(${ai})">⚔️ ${esc(attackHitLabel(c,a))}${dmg?" · "+dmg:""}${isSaveAtk(a)&&a.onSave==="half"?" · half on save":""}</div>`;}
 function setupSpellAttack(i){const c=cur();const s=c.spellcasting.spells[i];if(!s)return;
   const ai=linkedAttackIndex(c,s.name);
   if(ai>=0){editAttack(ai);return;}
@@ -3219,10 +3477,11 @@ function guessSpellAttack(c,s){
 /* Cast on a spell that has an attack: pick the slot level (the damage scales with it), spend it, then show the
    attack at that level. Cancelling (or declining to drop concentration) spends nothing. */
 function castSpellAttack(si){const c=cur();const s=c.spellcasting.spells[si];if(!s)return;const sc=c.spellcasting;const lv=+s.level||0;
-  const ai=linkedAttackIndex(c,s.name);if(ai<0||lv<1){castSpell(lv,s.conc?s.name:null);return;}
+  const ai=linkedAttackIndex(c,s.name),hi=spellHealIndex(c,s.name);if((ai<0&&hi<0)||lv<1){castSpell(lv,s.conc?s.name:null);return;}
+  const what=l=>[ai>=0?attackDmgLabel(c,c.attacks[ai],true,l)||"no damage set":"",hi>=0?"💚 "+healLabel(c,c.heals[hi],l):""].filter(Boolean).join(" · ");
   const opts=[];
-  for(let l=lv;l<=9;l++){const sl=sc.slots[l];if(sl&&sl.max-sl.used>0)opts.push(`<button class="btn ghost" style="width:100%;margin-bottom:6px" onclick="castAttackAt(${si},${l},false)">Level ${l} slot <span class="dim">· ${sl.max-sl.used} left · ${attackDmgLabel(c,c.attacks[ai],true,l)||"no damage set"}</span></button>`);}
-  if(sc.pact.max-sc.pact.used>0&&sc.pact.level>=lv)opts.push(`<button class="btn ghost" style="width:100%;margin-bottom:6px;border-color:var(--gold)" onclick="castAttackAt(${si},${sc.pact.level},true)">Pact slot (level ${sc.pact.level}) <span class="dim">· ${sc.pact.max-sc.pact.used} left · ${attackDmgLabel(c,c.attacks[ai],true,sc.pact.level)||"no damage set"}</span></button>`);
+  for(let l=lv;l<=9;l++){const sl=sc.slots[l];if(sl&&sl.max-sl.used>0)opts.push(`<button class="btn ghost" style="width:100%;margin-bottom:6px" onclick="castAttackAt(${si},${l},false)">Level ${l} slot <span class="dim">· ${sl.max-sl.used} left · ${what(l)}</span></button>`);}
+  if(sc.pact.max-sc.pact.used>0&&sc.pact.level>=lv)opts.push(`<button class="btn ghost" style="width:100%;margin-bottom:6px;border-color:var(--gold)" onclick="castAttackAt(${si},${sc.pact.level},true)">Pact slot (level ${sc.pact.level}) <span class="dim">· ${sc.pact.max-sc.pact.used} left · ${what(sc.pact.level)}</span></button>`);
   if(!opts.length){toast("⚠️ No slots of level "+lv+"+ left");return;}
   openModal(`<h2>✨ Cast ${esc(s.name)} ${XBTN}</h2><p class="dim">Choose the slot to spend — higher slots scale the damage.</p>${opts.join("")}`);}
 function castAttackAt(si,l,pact){const c=cur();const s=c.spellcasting.spells[si];if(!s)return;const sc=c.spellcasting;
@@ -3231,8 +3490,8 @@ function castAttackAt(si,l,pact){const c=cur();const s=c.spellcasting.spells[si]
   else{const sl=sc.slots[l];if(!sl||sl.max-sl.used<=0||l<(+s.level||0)){toast("⚠️ No level "+l+" slot left");return;}sl.used++;}
   if(s.conc)setConcentration(s.name);
   touch();renderTab();
-  const ai=linkedAttackIndex(c,s.name);
-  if(ai>=0)explainAttack(ai,l,true);else closeModal();
+  const ai=linkedAttackIndex(c,s.name),hi=spellHealIndex(c,s.name);
+  if(ai>=0)explainAttack(ai,l,true);else if(hi>=0)explainHeal(hi,l,true);else closeModal();
   toast(`✨ ${esc(s.name)} cast with a level ${l} ${pact?"pact ":""}slot${s.conc?" · 🧠 concentrating":""}`);}
 function editSlots(){const c=cur();const sc=c.spellcasting;
   openModal(`<h2>Spell slots ${XBTN}</h2>
@@ -3304,14 +3563,16 @@ function saveCustomSpell(i){const sc=cur().spellcasting;
   if(uses)s.usesLeft=Math.min(old.usesLeft??uses,uses);
   if(i>=0&&old.name!==s.name&&sc.spells.some((x,j)=>j!==i&&x.name===s.name)){toast("⚠️ You already have a spell called "+esc(s.name));return;}
   if(i>=0&&old.name&&old.name!==s.name) /* renaming keeps its attack linked */
-    {(cur().attacks||[]).forEach(a=>{if(isSpellAtk(a)&&a.spellRef===old.name)a.spellRef=s.name;});renameSpellScopes(cur(),old.name,s.name);}
+    {(cur().attacks||[]).forEach(a=>{if(isSpellAtk(a)&&a.spellRef===old.name)a.spellRef=s.name;});
+     (cur().heals||[]).forEach(h=>{if(h.spellRef===old.name)h.spellRef=s.name;});renameSpellScopes(cur(),old.name,s.name);}
+  (cur().heals||[]).forEach(h=>{if(h.spellRef===s.name){if(+s.level>0)h.spellLevel=+s.level;else{delete h.spellLevel;delete h.up;}}});
   (cur().attacks||[]).forEach(a=>{if(isSpellAtk(a)&&a.spellRef===s.name)a.spellLevel=s.level;}); /* keep the fallback level in step */
   i>=0?sc.spells[i]=s:sc.spells.push(s);touch();closeModal();renderTab();}
 function castItemSpell(i){const s=cur().spellcasting.spells[i];const mx=+s.uses||0;
   if(s.conc&&concentrationBlocked(s.name))return; /* declined: no use is spent */
   if((s.usesLeft??mx)<=0){toast("No uses left — recovers "+(s.recharge==="dawn"?"🌅 at dawn":s.recharge==="short"?"🌙 on a short rest":"☀️ on a long rest"));return;}
   s.usesLeft=(s.usesLeft??mx)-1;if(s.conc)setConcentration(s.name);touch();renderTab();
-  {const ai=linkedAttackIndex(cur(),s.name);if(ai>=0)explainAttack(ai,+s.level||0,true);}
+  {const ai=linkedAttackIndex(cur(),s.name),hi=spellHealIndex(cur(),s.name);if(ai>=0)explainAttack(ai,+s.level||0,true);else if(hi>=0)explainHeal(hi,+s.level||0,true);}
   toast("✨ "+esc(s.name)+(s.fromItem?" ("+esc(s.fromItem)+")":"")+" — "+s.usesLeft+"/"+mx+" uses left");}
 
 /* ================== INVENTORY TAB ================== */
@@ -3471,7 +3732,7 @@ function featLi(c,f,i){const mx=maxUses(c,f);const kind=featKind(f);
     <div class="rc-main"><div class="li-title">${esc(f.name)}${fx} ${f.source==="feat"?'<span class="tag" style="color:var(--accent2);border-color:var(--accent2)">feat</span>':""}${f.source==="race"?'<span class="tag" style="color:var(--blue);border-color:var(--blue)">race</span>':""}${f.source==="background"?'<span class="tag" style="color:var(--green);border-color:var(--green)">background</span>':""}${f.cls?`<span class="tag">${esc(f.cls)}${f.minLv?" · lv "+f.minLv:""}</span>`:""}${f.slotCast?'<span class="tag c">uses spell slot</span>':""}${(g.spells||[]).length?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="grants spells">✨ ${g.spells.length}</span>`:""}${(g.summons||[]).length?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="can summon a creature">🐾 ${g.summons.length}</span>`:""}${f.ph&&f.desc===PH_TEXT?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">paste text</span>':""}</div>
      ${kind!=="passive"||mx>0?`<div class="rc-meta">
       ${kind!=="passive"?`<span class="kind-chip">${KIND_TAG[kind]||kind}</span>`:""}
-      ${mx>0?`<span class="uses-txt"><b>${f.usesLeft??mx}/${mx}</b> uses · ${f.recharge==="short"?"🌙 short rest":f.recharge==="short1"?"🌙 +1 per short rest":"☀️ long rest"}</span>`:""}</div>`:""}</div>
+      ${mx>0?`<span class="uses-txt"><b>${f.usesLeft??mx}/${mx}</b> uses · ${f.recharge==="short"?"🌙 short rest":f.recharge==="short1"?"🌙 +1 per short rest":"☀️ long rest"}</span>`:""}</div>`:""}${featLinkLines(c,f)}</div>
     <div class="rc-side">
      ${mx>0?`<div class="rc-top"><button class="btn ghost small" onclick="event.stopPropagation();useFeature(${i})">Use</button>
       <button class="iconbtn sm" title="Undo use" onclick="event.stopPropagation();undoFeature(${i})">↩</button></div>`:""}
@@ -3479,6 +3740,9 @@ function featLi(c,f,i){const mx=maxUses(c,f);const kind=featKind(f);
      <button class="iconbtn sm" title="${f.hidden?"Show in the list again":"Hide from the list (bonuses keep working)"}" onclick="event.stopPropagation();toggleHidden(${i})">${f.hidden?"👁":"🙈"}</button>
      <button class="iconbtn sm" title="Edit" onclick="event.stopPropagation();editFeature(${i})">✏️</button></div></div></div>
    <div class="li-body">
+    ${kind!=="passive"||featAttackIndex(c,f)>=0||featHealIndex(c,f)>=0?`<div class="row" style="margin:8px 0">
+      <button class="btn ghost small" onclick="setupFeatureAttack(${i})">⚔️ ${featAttackIndex(c,f)>=0?"Edit attack":"Set up attack"}</button>
+      <button class="btn ghost small" onclick="setupFeatureHeal(${i})">💚 ${featHealIndex(c,f)>=0?"Edit healing":"Set up healing"}</button></div>`:""}
     ${(f.effects||[]).length?`<p class="dim">Bonuses: ${f.effects.map(fxLabel).join(", ")} — applied automatically.</p>`:""}
     ${(g.spells||[]).length?`<div class="row" style="margin:8px 0"><span style="flex:1" class="dim">✨ Grants: ${g.spells.map(x=>esc(gsName(x))+(gsCustom(x)?" (custom)":"")).join(", ")}</span>
       <button class="btn ghost small" style="flex:none" onclick="grantSpells(${i})">Add to Spells</button></div>`:""}
@@ -3701,6 +3965,8 @@ function toggleHidden(i){const c=cur();const f=c.features[i];if(!f)return;
 function deleteFeature(i){const c=cur();const f=c.features[i];if(!f)return;
   const sp=c.spellcasting.spells.filter(x=>x.fromFeature===f.name);
   const co=(c.companions||[]).filter(x=>x.src===f.name);
+  let lk=0;(c.attacks||[]).concat(c.heals||[]).forEach(x=>{if(f.id&&x.featId===f.id){delete x.featId;lk++;}});
+  if(lk)toast("🗑️ "+esc(f.name)+" removed — its attack / healing stays on Main (no longer linked)",4000);
   c.features.splice(i,1);
   if(sp.length&&confirm(`Also remove the ${sp.length} spell(s) this feature granted?`))
     c.spellcasting.spells=c.spellcasting.spells.filter(x=>x.fromFeature!==f.name);
@@ -3717,7 +3983,7 @@ function useFeature(i){const c=cur();const f=c.features[i];const mx=maxUses(c,f)
   f.usesLeft--;
   if(isRage){toggleBuff("Rage",{spent:true});return;} /* the use is spent: also start the rage (and its Wild Surge) */
   const cr=/^magical cunning$/i.test(String(f.name||"").trim())?celestialResilience(c):0; /* 2024: Magical Cunning also triggers it */
-  touch();renderTab();toast(esc(f.name)+": "+f.usesLeft+"/"+mx+" left"+(cr?" · ☀️ "+cr+" temp HP (Celestial Resilience)":""));}
+  touch();renderTab();openFeatureUse(c,f);toast(esc(f.name)+": "+f.usesLeft+"/"+mx+" left"+(cr?" · ☀️ "+cr+" temp HP (Celestial Resilience)":""));}
 /* ---- The Celestial / Celestial Patron (warlock) ---- */
 function isFeat(f,re){return !!f&&re.test(String(f.name||"").trim());}
 function classLv(c,name){return ((c.classes||[]).find(k=>k.name===name)||{}).level||0;}
@@ -3837,6 +4103,7 @@ function saveFeature(i){const c=cur();
     effects:fxCollect(),
     grants:((_ftDraft&&_ftDraft.grants&&((_ftDraft.grants.spells||[]).length||(_ftDraft.grants.summons||[]).length))
       ?{spells:[..._ftDraft.grants.spells],summons:JSON.parse(JSON.stringify(_ftDraft.grants.summons))}:undefined)};
+  f.id=i>=0&&c.features[i].id?c.features[i].id:uid(); /* linked attacks / healing follow the id */
   if(i>=0){const old=c.features[i]; /* keep class-feature identity so resync doesn't duplicate */
     if(old.fid){f.fid=old.fid;f.cls=old.cls;f.minLv=old.minLv;f.source=old.source;}
     if(old.fav)f.fav=true; /* a pin survives editing */
@@ -5466,6 +5733,74 @@ function runSelfTests(){
     const keep=window.prompt;
     try{tallyHp("w1",-1);window.prompt=()=>"3";compHpPrompt("w1",-1);eq(c.companions[0].hpCur,7);
       undoHp();eq(c.companions[0].hpCur,10,"undo only reverts the typed amount");}finally{window.prompt=keep;}});
+
+  /* ---- v30: ability attacks linked to features, Healing section ---- */
+  const HB_TXT="When you take the Attack action on your turn, you can replace one of the attacks with a blast of Holy energy in a 15-foot Cone. Each creature of your choice in the Cone regains 1d10 Hit Points. Each other creature in the Cone makes a Dexterity saving throw (DC 8 plus your Constitution modifier and your Proficiency Bonus), taking 1d10 Radiant damage on a failed save or half as much damage on a successful one. Both the damage and the healing increase by 1d10 when you reach character levels 5 (2d10), 11 (3d10), and 17 (4d10). You can use this ability a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest.";
+  const hb=(lv,more)=>mk(x=>{x.classes=[{name:"Fighter",subclass:"",level:lv||1}];x.abilities.con=14;x.abilities.cha=16;
+    x.features.push({id:"hbf",name:"Holy Breath",uses:"prof",recharge:"long",desc:HB_TXT,source:"race"});
+    x.attacks.push({name:"Holy Breath",kind:"ability",featId:"hbf",ability:"con",proficient:true,addAbility:false,save:"dex",onSave:"half",tiers:[5,11,17],dmgParts:[{d:"1d10",t:"radiant"}]},
+      {name:"Claw",kind:"ability",ability:"str",proficient:true,addAbility:true,dmgParts:[{d:"1d6",t:"slashing"}]});
+    x.heals.push({name:"Holy Breath",amt:"1d10",featId:"hbf",tiers:[5,11,17]});
+    if(more)more(x);});
+  t("Holy Breath is read from its text: Dex save, DC from Con, half on save, 1d10 radiant, 5/11/17, 15 ft cone",()=>{
+    const c=mk(x=>{x.features.push({name:"Holy Breath",uses:"prof",recharge:"long",desc:HB_TXT});});const f=c.features[c.features.length-1];
+    const a=guessFeatureAttack(c,f);eq(a.kind,"ability");eq(a.save,"dex");eq(a.onSave,"half");eq(a.ability,"con");eq(a.proficient,true);
+    eq(JSON.stringify(a.dmgParts),'[{"d":"1d10","t":"radiant"}]');eq(JSON.stringify(a.tiers),"[5,11,17]");eq(a.notes,"15 ft cone");eq(a.featId,f.id);
+    const h=guessFeatureHeal(c,f);eq(h.amt,"1d10");eq(JSON.stringify(h.tiers),"[5,11,17]");eq(h.featId,f.id);
+    eq(JSON.stringify(guessTiers("Action: exhale destructive energy (2d6, +1d6 at levels 6/11/16; Dex or Con save DC 8 + Con mod + prof for half).")),"[6,11,16]","Breath Weapon");});
+  t("ability DC = 8 + chosen ability + proficiency (only if ticked); dice grow at the character levels",()=>{
+    let c=hb(1);const a=c.attacks[0];eq(attackSaveDC(c,a),12);eq(attackHitLabel(c,a),"DC 12 DEX");ok(/^1d10 radiant/.test(attackDmgLabel(c,a,true)));
+    c=hb(5);eq(attackSaveDC(c,c.attacks[0]),13);ok(/^2d10 radiant/.test(attackDmgLabel(c,c.attacks[0],true)),"level 5");
+    ok(attackBreakdown(c,c.attacks[0]).dmg.some(r=>/Character level 5/.test(r[0])),"named scaling line");
+    c=hb(11);ok(/^3d10 radiant/.test(attackDmgLabel(c,c.attacks[0],true)),"level 11");
+    c=hb(17);ok(/^4d10 radiant/.test(attackDmgLabel(c,c.attacks[0],true)),"level 17");
+    c.attacks[0].proficient=false;eq(attackSaveDC(c,c.attacks[0]),10,"no proficiency when unticked");
+    eq(addTierDice("2d6+con",1),"3d6+con");eq(addTierDice("1d10",0),"1d10");});
+  t("abilities get Ability bonuses only — no weapon, spell or Radiant Soul bonuses",()=>{
+    const c=hb(1,x=>{x.features.push({name:"Radiant Soul",effects:[{t:"dmg.spell",v:3,dt:["radiant"]}]},{name:"Weap",effects:[{t:"dmg.all",v:5},{t:"atk.all",v:5}]},
+      {name:"Robe",effects:[{t:"spell.dc",v:2}]},{name:"Breath training",effects:[{t:"ability.dc",v:1},{t:"dmg.ability",v:2},{t:"ability.atk",v:1}]});});
+    const a=c.attacks[0];eq(attackSaveDC(c,a),13,"only ability.dc");eq(attackDmgExtra(c,a),2,"only dmg.ability");
+    ok(attackBreakdown(c,a).hit.some(r=>r[0]==="Breath training"&&r[1]===1),"DC line named");
+    ok(attackBreakdown(c,a).dmg.some(r=>r[0]==="Breath training"&&r[1]===2),"damage line named");
+    eq(attackBonus(c,c.attacks[1]),0+2+1,"attack-roll ability: STR 10 + prof + ability.atk, no atk.all");});
+  t("Hex (any attack damage) only reaches abilities that hit with an attack roll",()=>{const c=hb(1,x=>{x.activeBuffs=["Hex"];});
+    eq(attackDiceExtras(c,c.attacks[0]).length,0,"save ability: no");eq(attackDiceExtras(c,c.attacks[1]).length,1,"attack roll: yes");});
+  t("Use on the feature spends one use and opens the attack; Main's roll buttons never spend",()=>{const c=hb(5);let shown="";
+    const keep=openModal;openModal=h=>{shown=h;};
+    try{const f=c.features.find(x=>x.id==="hbf");f.usesLeft=3;
+      useFeature(c.features.indexOf(f));eq(f.usesLeft,2);ok(/1 use spent/.test(shown)&&/2\/3/.test(shown),"opened with uses left");
+      ok(/💚/.test(shown),"its healing is in the same window");
+      rollAttackDamage(0);rollAttackHit(0);rollHeal(0);eq(f.usesLeft,2,"rolls don't spend");
+      shown="";explainAttack(0);ok(/✨ Use/.test(shown),"Use button from Main");
+      f.usesLeft=0;useFeature(c.features.indexOf(f));eq(f.usesLeft,0,"no uses: nothing spent");}finally{openModal=keep;}});
+  t("feature link is by id: migrate backfills ids, deleting the feature unlinks (attack and healing stay)",()=>{
+    const m=migrate({...newCharacter(),features:[{name:"Old"}],attacks:[{name:"X",kind:"ability",featId:"zz",magic:2,ammoId:"a",spellRef:"s",cantripScale:"dice",tiers:"17, 5, junk, 5, 99",dmgParts:[{d:"1d6",t:"fire",up:"1d6"}]},
+      {name:"Y",kind:"melee",save:"dex",featId:"zz",tiers:[5]}]});
+    ok(typeof m.features[0].id==="string"&&m.features[0].id.length>0,"id backfilled");
+    const a=m.attacks[0];eq(a.magic,undefined);eq(a.ammoId,undefined);eq(a.spellRef,undefined);eq(a.cantripScale,undefined);eq(a.dmgParts[0].up,undefined);
+    eq(JSON.stringify(a.tiers),"[5,17]","tiers cleaned");eq(a.featId,"zz","dangling link kept, shown as a warning");
+    eq(m.attacks[1].save,undefined,"weapons don't save");eq(m.attacks[1].featId,undefined);eq(m.attacks[1].tiers,undefined);
+    const c=hb(1);const keepC=window.confirm;window.confirm=()=>false;
+    try{c.features[c.features.length-1].name="Renamed";eq(featAttackIndex(c,c.features[c.features.length-1]),0,"rename keeps the link");
+      deleteFeature(c.features.length-1);eq(c.attacks[0].featId,undefined);eq(c.heals[0].featId,undefined);eq(c.attacks.length,2);eq(c.heals.length,1);}
+    finally{window.confirm=keepC;}});
+  t("Healing: scales with the feature's levels, named Healing bonuses, temp HP doesn't stack",()=>{
+    let c=hb(5);eq(healLabel(c,c.heals[0]),"2d10 HP");
+    c=hb(1,x=>{x.features.push({name:"Disciple-ish",effects:[{t:"heal",v:2}]});});eq(healLabel(c,c.heals[0]),"1d10+2 HP");
+    ok(healBreakdown(c,c.heals[0]).rows.some(r=>r[0]==="Disciple-ish"&&r[1]===2),"named line");
+    for(let k=0;k<40;k++){const n=rollHeal(0);rng(n,3,12);}
+    c.hp.temp=5;eq(applyTempHP(3),0,"lower: kept 5");eq(c.hp.temp,5);eq(applyTempHP(8),8);eq(c.hp.temp,8);});
+  t("Healing linked to a spell: upcast dice, cast spends the slot and shows it; rename and removal follow",()=>{
+    const c=mk(x=>{x.abilities.wis=16;x.spellcasting.ability="wis";x.spellcasting.slots[1].max=2;x.spellcasting.slots[3].max=1;
+      x.spellcasting.spells.push({name:"Cure Wounds",level:1,desc:"A creature you touch regains a number of hit points equal to 1d8 + your spellcasting ability modifier.",higher:"When you cast this spell using a spell slot of 2nd level or higher, the healing increases by 1d8 for each slot level above 1st."});});
+    const g=guessSpellHeal(c,c.spellcasting.spells[0]);eq(g.amt,"1d8+wis");eq(g.up,"1d8");
+    c.heals.push({name:"Cure Wounds",amt:"1d8+wis",spellRef:"Cure Wounds",spellLevel:1,up:"1d8"});
+    eq(healLabel(c,c.heals[0]),"1d8+3 HP");eq(healLabel(c,c.heals[0],3),"3d8+3 HP");eq(growDice("1d4+wis","1d4",2),"3d4+wis");
+    let shown="";const keep=openModal;openModal=h=>{shown=h;};
+    try{castSpellAttack(0);ok(/Level 3 slot/.test(shown)&&/3d8\+3/.test(shown),"slot list shows the healing");
+      castAttackAt(0,3,false);eq(c.spellcasting.slots[3].used,1);ok(/cast with a level 3 slot/.test(shown));}finally{openModal=keep;}
+    removeSpell(0);eq(c.heals[0].spellRef,undefined);eq(c.heals[0].spellLevel,1,"level kept for upcasting");
+    const h={name:"Both",amt:"1d4",featId:"f",spellRef:"s",up:"1d4",tiers:"5"};sanitizeHeal(h);eq(h.spellRef,undefined);eq(h.up,undefined);eq(JSON.stringify(h.tiers),"[5]");});
 
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
