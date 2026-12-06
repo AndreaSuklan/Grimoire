@@ -462,7 +462,7 @@ const BUILTIN_SUBS=[
   {name:"Celestial Resilience",levels:[10],fx:[],kindHint:"passive",desc:"(Summary) Whenever you finish a short or long rest, you gain temporary hit points equal to your warlock level + your Charisma modifier. Choose up to five other creatures you can see: each gains temporary hit points equal to half your warlock level + your Charisma modifier.\n\nThe app gives you your share automatically at the end of each rest. It keeps your current temporary HP if that is higher, because temporary HP don't stack."},
   {name:"Searing Vengeance",levels:[14],uses:1,recharge:"long",kindHint:"passive",desc:"(Summary) When you would make a death saving throw at the start of your turn, you can instead spring back up in a burst of radiant energy. You regain hit points equal to half your hit point maximum and can stand up if you choose. Each creature of your choice within 30 ft takes radiant damage equal to 2d8 + your Charisma modifier and is blinded until the end of the current turn. Once per long rest.\n\nIn the app: when you tap 🎲 for a death save and this is available, you are offered Searing Vengeance instead."}]},
  {edition:"2024",class:"Warlock",name:"Celestial Patron",features:[
-  {name:"Celestial Spells",levels:[3],fx:[],kindHint:"passive",desc:"(Summary) These spells are always prepared for you and don't count against your prepared spells: Aid, Cure Wounds, Guiding Bolt, Lesser Restoration, Light, Sacred Flame (level 3) · Daylight, Revivify (5) · Guardian of Faith, Wall of Fire (7) · Greater Restoration, Summon Celestial (9).\n\nThey are added to your Spells tab automatically when the SRD library is downloaded (a spell missing from the library is skipped; add it with ＋ Custom)."},
+  {name:"Celestial Spells",levels:[3],fx:[],kindHint:"passive",desc:"(Summary) These spells are always prepared for you and don't count against your prepared spells: Aid, Cure Wounds, Guiding Bolt, Lesser Restoration, Light, Sacred Flame (level 3) · Daylight, Revivify (5) · Guardian of Faith, Wall of Fire (7) · Greater Restoration, Summon Celestial (9).\n\nThey are added to your Spells tab automatically when the SRD library is downloaded (a spell missing from the library is added as a placeholder for you to paste the text into)."},
   {name:"Healing Light",levels:[3],uses:"1+warlock",recharge:"long",kindHint:"bonus",desc:"(Summary) You have a pool of d6s equal to 1 + your warlock level. As a bonus action, you heal yourself or one creature you can see within 60 ft by spending dice from the pool: roll them and add them up. You can spend at most as many dice at once as your Charisma modifier (minimum one). The pool refills on a long rest.\n\nPress Use to choose how many dice to spend; the app rolls them and offers to apply the healing to you."},
   {name:"Radiant Soul",levels:[6],fx:[{t:"resist.radiant",v:1},{t:"dmg.spell",v:"cha",dt:["radiant","fire"]}],kindHint:"passive",desc:"(Summary) You have resistance to radiant damage. Once per turn, when a spell you cast deals radiant or fire damage, add your Charisma modifier to that spell's damage against one of its targets.\n\nIn the app: add the spell on Main → Attacks with type Spell. If it deals radiant or fire damage, Radiant Soul appears as its own line in the Damage breakdown. Once per turn, one target."},
   {name:"Celestial Resilience",levels:[10],fx:[],kindHint:"passive",desc:"(Summary) Whenever you use Magical Cunning or finish a short or long rest, you gain temporary hit points equal to your warlock level + your Charisma modifier. Choose up to five other creatures you can see: each gains temporary hit points equal to half your warlock level + your Charisma modifier.\n\nThe app gives you your share automatically at the end of each rest and when you press Use on Magical Cunning. It keeps your current temporary HP if that is higher, because temporary HP don't stack."},
@@ -485,6 +485,49 @@ function expandedSpellNames(c,cls){const out=new Set();if(!c)return out;
     const t=PATRON_EXPANDED[(c.edition||"2014")+":"+k.name+"|"+normSub(k.subclass)];
     if(t)Object.values(t).flat().forEach(n=>out.add(n.toLowerCase()));}
   return out;}
+/* 2014 SRD 5.1 class spell lists (base lists only — no domain/oath/circle/patron spells).
+   Open5e's dnd_class mixes in every subclass's spells, so 2014 class filters use this table instead.
+   Built from the 5e-bits SRD data and checked against the SRD 5.1 lists. */
+const SRD_CLASS_SPELLS_2014={
+ Bard:"Animal Friendship|Animal Messenger|Animate Objects|Arcane Sword|Awaken|Bane|Bestow Curse|Blindness/Deafness|Calm Emotions|Charm Person|Clairvoyance|Comprehend Languages|Compulsion|Confusion|Cure Wounds|Dancing Lights|Detect Magic|Detect Thoughts|Dimension Door|Disguise Self|Dispel Magic|Dominate Monster|Dominate Person|Dream|Enhance Ability|Enthrall|Etherealness|Eyebite|Faerie Fire|Fear|Feather Fall|Feeblemind|Find the Path|Forcecage|Foresight|Freedom of Movement|Geas|Glibness|Glyph of Warding|Greater Invisibility|Greater Restoration|Guards and Wards|Hallucinatory Terrain|Healing Word|Heat Metal|Heroism|Hideous Laughter|Hold Monster|Hold Person|Hypnotic Pattern|Identify|Illusory Script|Invisibility|Irresistible Dance|Knock|Legend Lore|Lesser Restoration|Light|Locate Animals or Plants|Locate Creature|Locate Object|Longstrider|Mage Hand|Magic Mouth|Magnificent Mansion|Major Image|Mass Cure Wounds|Mass Suggestion|Mending|Message|Mind Blank|Minor Illusion|Mirage Arcane|Mislead|Modify Memory|Nondetection|Planar Binding|Plant Growth|Polymorph|Power Word Kill|Power Word Stun|Prestidigitation|Programmed Illusion|Project Image|Raise Dead|Regenerate|Resurrection|Scrying|See Invisibility|Seeming|Sending|Shatter|Silence|Silent Image|Sleep|Speak with Animals|Speak with Dead|Speak with Plants|Stinking Cloud|Suggestion|Symbol|Teleport|Teleportation Circle|Thunderwave|Tiny Hut|Tongues|True Polymorph|True Seeing|True Strike|Unseen Servant|Vicious Mockery|Zone of Truth",
+ Cleric:"Aid|Animate Dead|Antimagic Field|Astral Projection|Augury|Bane|Banishment|Beacon of Hope|Bestow Curse|Blade Barrier|Bless|Blindness/Deafness|Calm Emotions|Clairvoyance|Command|Commune|Conjure Celestial|Contagion|Continual Flame|Control Water|Control Weather|Create Food and Water|Create Undead|Create or Destroy Water|Cure Wounds|Daylight|Death Ward|Detect Evil and Good|Detect Magic|Detect Poison and Disease|Dispel Evil and Good|Dispel Magic|Divination|Divine Word|Earthquake|Enhance Ability|Etherealness|Find Traps|Find the Path|Fire Storm|Flame Strike|Forbiddance|Freedom of Movement|Gate|Geas|Gentle Repose|Glyph of Warding|Greater Restoration|Guardian of Faith|Guidance|Guiding Bolt|Hallow|Harm|Heal|Healing Word|Heroes' Feast|Hold Person|Holy Aura|Inflict Wounds|Insect Plague|Legend Lore|Lesser Restoration|Light|Locate Creature|Locate Object|Magic Circle|Mass Cure Wounds|Mass Heal|Mass Healing Word|Meld into Stone|Mending|Planar Ally|Planar Binding|Plane Shift|Prayer of Healing|Protection from Energy|Protection from Evil and Good|Protection from Poison|Purify Food and Drink|Raise Dead|Regenerate|Remove Curse|Resistance|Resurrection|Revivify|Sacred Flame|Sanctuary|Scrying|Sending|Shield of Faith|Silence|Spare the Dying|Speak with Dead|Spirit Guardians|Spiritual Weapon|Stone Shape|Symbol|Thaumaturgy|Tongues|True Resurrection|True Seeing|Warding Bond|Water Walk|Word of Recall|Zone of Truth",
+ Druid:"Animal Friendship|Animal Messenger|Animal Shapes|Antilife Shell|Antipathy/Sympathy|Awaken|Barkskin|Blight|Call Lightning|Charm Person|Commune with Nature|Confusion|Conjure Animals|Conjure Elemental|Conjure Fey|Conjure Minor Elementals|Conjure Woodland Beings|Contagion|Control Water|Control Weather|Create or Destroy Water|Cure Wounds|Darkvision|Daylight|Detect Magic|Detect Poison and Disease|Dispel Magic|Dominate Beast|Druidcraft|Earthquake|Enhance Ability|Entangle|Faerie Fire|Feeblemind|Find Traps|Find the Path|Fire Storm|Flame Blade|Flaming Sphere|Fog Cloud|Foresight|Freedom of Movement|Geas|Giant Insect|Goodberry|Greater Restoration|Guidance|Gust of Wind|Hallucinatory Terrain|Heal|Healing Word|Heat Metal|Heroes' Feast|Hold Person|Ice Storm|Insect Plague|Jump|Lesser Restoration|Locate Animals or Plants|Locate Creature|Locate Object|Longstrider|Mass Cure Wounds|Meld into Stone|Mending|Mirage Arcane|Moonbeam|Move Earth|Pass without Trace|Planar Binding|Plane Shift|Plant Growth|Poison Spray|Polymorph|Produce Flame|Protection from Energy|Protection from Poison|Purify Food and Drink|Regenerate|Reincarnate|Resistance|Reverse Gravity|Scrying|Shapechange|Shillelagh|Sleet Storm|Speak with Animals|Speak with Plants|Spike Growth|Stone Shape|Stoneskin|Storm of Vengeance|Sunbeam|Sunburst|Thunderwave|Transport via Plants|Tree Stride|True Resurrection|Wall of Fire|Wall of Stone|Wall of Thorns|Water Breathing|Water Walk|Wind Walk|Wind Wall",
+ Paladin:"Aid|Banishment|Bless|Branding Smite|Command|Create Food and Water|Cure Wounds|Daylight|Death Ward|Detect Evil and Good|Detect Magic|Detect Poison and Disease|Dispel Evil and Good|Dispel Magic|Divine Favor|Find Steed|Geas|Heroism|Lesser Restoration|Locate Creature|Locate Object|Magic Circle|Magic Weapon|Protection from Evil and Good|Protection from Poison|Purify Food and Drink|Raise Dead|Remove Curse|Revivify|Shield of Faith|Zone of Truth",
+ Ranger:"Alarm|Animal Friendship|Animal Messenger|Barkskin|Commune with Nature|Conjure Animals|Conjure Woodland Beings|Cure Wounds|Darkvision|Daylight|Detect Magic|Detect Poison and Disease|Find Traps|Fog Cloud|Freedom of Movement|Goodberry|Hunter's Mark|Jump|Lesser Restoration|Locate Animals or Plants|Locate Creature|Locate Object|Longstrider|Nondetection|Pass without Trace|Plant Growth|Protection from Energy|Protection from Poison|Silence|Speak with Animals|Speak with Plants|Spike Growth|Stoneskin|Tree Stride|Water Breathing|Water Walk|Wind Wall",
+ Sorcerer:"Acid Splash|Alter Self|Animate Objects|Banishment|Blight|Blindness/Deafness|Blink|Blur|Burning Hands|Chain Lightning|Charm Person|Chill Touch|Circle of Death|Clairvoyance|Cloudkill|Color Spray|Comprehend Languages|Cone of Cold|Confusion|Counterspell|Creation|Dancing Lights|Darkness|Darkvision|Daylight|Delayed Blast Fireball|Detect Magic|Detect Thoughts|Dimension Door|Disguise Self|Disintegrate|Dispel Magic|Dominate Beast|Dominate Monster|Dominate Person|Earthquake|Enhance Ability|Enlarge/Reduce|Etherealness|Expeditious Retreat|Eyebite|False Life|Fear|Feather Fall|Finger of Death|Fire Bolt|Fire Storm|Fireball|Fly|Fog Cloud|Gaseous Form|Gate|Globe of Invulnerability|Greater Invisibility|Gust of Wind|Haste|Hold Monster|Hold Person|Hypnotic Pattern|Ice Storm|Incendiary Cloud|Insect Plague|Invisibility|Jump|Knock|Levitate|Light|Lightning Bolt|Mage Armor|Mage Hand|Magic Missile|Major Image|Mass Suggestion|Mending|Message|Meteor Swarm|Minor Illusion|Mirror Image|Misty Step|Move Earth|Plane Shift|Poison Spray|Polymorph|Power Word Kill|Power Word Stun|Prestidigitation|Prismatic Spray|Protection from Energy|Ray of Frost|Reverse Gravity|Scorching Ray|See Invisibility|Seeming|Shatter|Shield|Shocking Grasp|Silent Image|Sleep|Sleet Storm|Slow|Spider Climb|Stinking Cloud|Stoneskin|Suggestion|Sunbeam|Sunburst|Telekinesis|Teleport|Teleportation Circle|Thunderwave|Time Stop|Tongues|True Seeing|True Strike|Wall of Fire|Wall of Stone|Water Breathing|Water Walk|Web|Wish",
+ Warlock:"Astral Projection|Banishment|Blight|Charm Person|Chill Touch|Circle of Death|Comprehend Languages|Conjure Fey|Contact Other Plane|Counterspell|Create Undead|Darkness|Demiplane|Dimension Door|Dispel Magic|Dominate Monster|Dream|Eldritch Blast|Enthrall|Etherealness|Expeditious Retreat|Eyebite|Fear|Feeblemind|Finger of Death|Flesh to Stone|Fly|Forcecage|Foresight|Gaseous Form|Glibness|Hallucinatory Terrain|Hellish Rebuke|Hold Monster|Hold Person|Hypnotic Pattern|Illusory Script|Imprisonment|Invisibility|Mage Hand|Magic Circle|Major Image|Mass Suggestion|Minor Illusion|Mirror Image|Misty Step|Plane Shift|Poison Spray|Power Word Kill|Power Word Stun|Prestidigitation|Protection from Evil and Good|Ray of Enfeeblement|Remove Curse|Scrying|Shatter|Spider Climb|Suggestion|Tongues|True Polymorph|True Seeing|True Strike|Unseen Servant|Vampiric Touch",
+ Wizard:"Acid Arrow|Acid Splash|Alarm|Alter Self|Animate Dead|Animate Objects|Antimagic Field|Antipathy/Sympathy|Arcane Eye|Arcane Hand|Arcane Lock|Arcane Sword|Arcanist's Magic Aura|Astral Projection|Banishment|Bestow Curse|Black Tentacles|Blight|Blindness/Deafness|Blink|Blur|Burning Hands|Chain Lightning|Charm Person|Chill Touch|Circle of Death|Clairvoyance|Clone|Cloudkill|Color Spray|Comprehend Languages|Cone of Cold|Confusion|Conjure Elemental|Conjure Minor Elementals|Contact Other Plane|Contingency|Continual Flame|Control Water|Control Weather|Counterspell|Create Undead|Creation|Dancing Lights|Darkness|Darkvision|Delayed Blast Fireball|Demiplane|Detect Magic|Detect Thoughts|Dimension Door|Disguise Self|Disintegrate|Dispel Magic|Dominate Monster|Dominate Person|Dream|Enlarge/Reduce|Etherealness|Expeditious Retreat|Eyebite|Fabricate|Faithful Hound|False Life|Fear|Feather Fall|Feeblemind|Find Familiar|Finger of Death|Fire Bolt|Fire Shield|Fireball|Flaming Sphere|Flesh to Stone|Floating Disk|Fly|Fog Cloud|Forcecage|Foresight|Freezing Sphere|Gaseous Form|Gate|Geas|Gentle Repose|Globe of Invulnerability|Glyph of Warding|Grease|Greater Invisibility|Guards and Wards|Gust of Wind|Hallucinatory Terrain|Haste|Hideous Laughter|Hold Monster|Hold Person|Hypnotic Pattern|Ice Storm|Identify|Illusory Script|Imprisonment|Incendiary Cloud|Instant Summons|Invisibility|Irresistible Dance|Jump|Knock|Legend Lore|Levitate|Light|Lightning Bolt|Locate Creature|Locate Object|Longstrider|Mage Armor|Mage Hand|Magic Circle|Magic Jar|Magic Missile|Magic Mouth|Magic Weapon|Magnificent Mansion|Major Image|Mass Suggestion|Maze|Mending|Message|Meteor Swarm|Mind Blank|Minor Illusion|Mirage Arcane|Mirror Image|Mislead|Misty Step|Modify Memory|Move Earth|Nondetection|Passwall|Phantasmal Killer|Phantom Steed|Planar Binding|Plane Shift|Poison Spray|Polymorph|Power Word Kill|Power Word Stun|Prestidigitation|Prismatic Spray|Prismatic Wall|Private Sanctum|Programmed Illusion|Project Image|Protection from Energy|Protection from Evil and Good|Ray of Enfeeblement|Ray of Frost|Remove Curse|Resilient Sphere|Reverse Gravity|Rope Trick|Scorching Ray|Scrying|Secret Chest|See Invisibility|Seeming|Sending|Sequester|Shapechange|Shatter|Shield|Shocking Grasp|Silent Image|Simulacrum|Sleep|Sleet Storm|Slow|Spider Climb|Stinking Cloud|Stone Shape|Stoneskin|Suggestion|Sunbeam|Sunburst|Symbol|Telekinesis|Telepathic Bond|Teleport|Teleportation Circle|Thunderwave|Time Stop|Tiny Hut|Tongues|True Polymorph|True Seeing|True Strike|Unseen Servant|Vampiric Touch|Wall of Fire|Wall of Force|Wall of Ice|Wall of Stone|Water Breathing|Web|Weird|Wish"
+};
+let _srdCls14=null;
+function srdClassIndex14(){if(_srdCls14)return _srdCls14;const m=new Map();
+  for(const [cls,str] of Object.entries(SRD_CLASS_SPELLS_2014))for(const n of str.split("|")){const k=n.toLowerCase();if(!m.has(k))m.set(k,[]);m.get(k).push(cls);}
+  return _srdCls14=m;}
+/* The base class lists a library spell is on (never subclass spells). 2014: the table above wins;
+   a spell it doesn't know falls back to the library's own list. 2024: Open5e v2's list is already clean. */
+function spellBaseClasses(s,ed){
+  if(ed!=="2024"){const t=srdClassIndex14().get(String(s.name||"").toLowerCase());if(t)return t;}
+  return (s.classes||[]).map(x=>String(x).trim()).filter(Boolean);}
+/* Every spell your own subclass of that class grants (all levels), lower-cased. */
+function subclassSpellNames(c,cls){const out=new Set();if(!c)return out;
+  for(const k of c.classes||[]){if(k.name!==cls||!k.subclass)continue;
+    const t=subclassSpellTable(c.edition||"2014",k.name,k.subclass);
+    if(t)Object.values(t).flat().forEach(n=>out.add(n.toLowerCase()));}
+  return out;}
+const SUBCLASS_SPELL_WORD={Paladin:"oath",Cleric:"domain",Druid:"circle",Warlock:"patron"};
+/* One class-filter rule for the spell library and the level-up picker. Returns a function spell -> why it is
+   listed: "base" (class list, exact match), "subclass" (your oath/domain spells), "expanded" (warlock patron
+   list you may choose from) or "" (not listed). */
+function classSpellFilter(c,cls){const ed=(c&&c.edition)||"2014";
+  const sub=subclassSpellNames(c,cls),exp=expandedSpellNames(c,cls);
+  return s=>{const nm=String(s.name||"").toLowerCase();
+    if(spellBaseClasses(s,ed).includes(cls))return "base";
+    if(sub.has(nm))return "subclass";
+    if(exp.has(nm))return "expanded";
+    return "";};}
+function spellReasonTag(why,cls){
+  if(why==="subclass")return `<span class="tag" style="color:var(--gold);border-color:var(--gold)">🛡️ ${SUBCLASS_SPELL_WORD[cls]||"subclass"} spell</span>`;
+  if(why==="expanded")return '<span class="tag" style="color:var(--gold);border-color:var(--gold)">☀️ patron</span>';
+  return "";}
 /* Races (2014 SRD): ability increases applied as automatic effects; traits become features. 2024: increases come from backgrounds, traits still apply. */
 const RACES=[
  {name:"Dwarf (Hill)",speed:25,asi:{con:2,wis:1},traits:[
@@ -1907,7 +1950,10 @@ function syncClassFeatures(c){ // additive; returns {added, stale[]}
   c.features.sort((a,b)=>(a.minLv??99)-(b.minLv??99));
   const spellsAdded=addSubclassSpells(c);
   return {added,stale,spellsAdded};}
-function addSubclassSpells(c){ /* oath/domain spells -> always prepared, from the SRD library */
+/* Subclass spells that aren't in the free SRD: their spell level, so the placeholder lands in the right group. */
+const NON_SRD_SPELL_LEVEL={"ensnaring strike":1,"summon celestial":5};
+const SPELL_PH="⚠️ This spell comes from your subclass but isn't in the free SRD, so its text can't be auto-filled. Tap ⋮ → Edit and paste it from your book.";
+function addSubclassSpells(c){ /* oath/domain spells -> always prepared, from the SRD library (placeholder if not in it) */
   const lib=spellsFor(c);if(!lib)return 0;let n=0;
   for(const k of c.classes){
     if(!k.subclass)continue;
@@ -1919,7 +1965,9 @@ function addSubclassSpells(c){ /* oath/domain spells -> always prepared, from th
         if(c.spellcasting.spells.some(x=>x.name.toLowerCase()===nm.toLowerCase()))continue;
         const s=lib.find(x=>x.name.toLowerCase()===nm.toLowerCase());
         if(s){c.spellcasting.spells.push({name:s.name,level:s.level,school:s.school,time:s.time,range:s.range,components:s.components,
-          duration:s.duration,conc:s.conc,ritual:s.ritual,prepared:true,always:true,desc:s.desc,higher:s.higher,source:"srd"});n++;}}}}
+          duration:s.duration,conc:s.conc,ritual:s.ritual,prepared:true,always:true,desc:s.desc,higher:s.higher,source:"srd"});n++;}
+        else{c.spellcasting.spells.push({name:nm,level:NON_SRD_SPELL_LEVEL[nm.toLowerCase()]||1,school:"",time:"",range:"",components:"",
+          duration:"",conc:false,ritual:false,prepared:true,always:true,desc:SPELL_PH,higher:"",source:"custom",ph:true});n++;}}}}
   return n;}
 function syncClassFeaturesUI(c,quiet){
   const r=syncClassFeatures(c);
@@ -3273,7 +3321,7 @@ function renderSpells(){const c=cur();const sc=c.spellcasting;const pb=profBonus
       ${grouped[lv].map(([s,i])=>`<div class="li" id="sp_${i}" data-k="s:${esc(s.name)}">
         <div class="li-head" onclick="this.parentElement.classList.toggle('open')">
           ${lv>0&&!s.always&&!s.fromItem?`<input type="checkbox" ${s.prepared?"checked":""} onclick="event.stopPropagation()" onchange="setPrepared(${i},this.checked)" title="Prepared">`:""}
-          <div class="li-title">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${s.always?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">always</span>':""}${s.fromItem?`<span class="tag c">🎁 ${esc(s.fromItem)}</span>`:""}${s.fromFeature?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="granted by a feature">📜 ${esc(s.fromFeature)}</span>`:""}
+          <div class="li-title">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${s.always?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">always</span>':""}${s.ph&&s.desc===SPELL_PH?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">paste text</span>':""}${s.fromItem?`<span class="tag c">🎁 ${esc(s.fromItem)}</span>`:""}${s.fromFeature?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="granted by a feature">📜 ${esc(s.fromFeature)}</span>`:""}
             <div class="li-sub">${esc(s.time||"")}${s.range?" · "+esc(s.range):""}${s.uses?` · ${s.usesLeft??s.uses}/${s.uses} uses ${s.recharge==="dawn"?"🌅":s.recharge==="short"?"🌙":"☀️"}`:""}${spellAttackLine(c,s)}${spellHealIndex(c,s.name)>=0?`<div style="color:var(--green);cursor:pointer;margin-top:2px" onclick="event.stopPropagation();explainHeal(${spellHealIndex(c,s.name)})">💚 ${healLabel(c,c.heals[spellHealIndex(c,s.name)])}</div>`:""}</div></div>
           ${s.uses?`<button class="btn small" onclick="event.stopPropagation();castItemSpell(${i})">Cast</button>`
             :lv>0?`<button class="btn small" onclick="event.stopPropagation();${linkedAttackIndex(c,s.name)>=0||spellHealIndex(c,s.name)>=0?`castSpellAttack(${i})`:`castSpell(${lv},${s.conc?`'${jstr(s.name)}'`:"null"})`}">Cast</button>`:""}
@@ -3399,16 +3447,17 @@ function spellPickModal(cls,dS,dC,mode){const c=cur();
 function renderSpellPick(){const c=cur();const cls=$("#spkList").dataset.cls;
   const mx=Math.max(1,maxSlotLv(c));const q=spQ.toLowerCase();
   const known=new Set(c.spellcasting.spells.map(s=>s.name));
-  const exp=expandedSpellNames(c,cls);
+  const why=classSpellFilter(c,cls);
   const list=(spellsFor(c)||[]).filter(s=>
     s.level<=mx&&!known.has(s.name)&&
-    ((s.classes||[]).some(x=>x.includes(cls))||exp.has(s.name.toLowerCase()))&&
+    /* oath/domain spells are added for free as always prepared, so they aren't offered as picks */
+    ["base","expanded"].includes(why(s))&&
     (spLvF==="all"||s.level===+spLvF)&&
     (!q||s.name.toLowerCase().includes(q)))
    .sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name)).slice(0,200);
   $("#spkList").innerHTML=list.map(s=>`<label style="display:flex;align-items:center;gap:10px;padding:7px 4px;text-transform:none;font-size:15px;color:var(--txt);border-bottom:1px solid var(--line)">
     <input type="checkbox" class="spkBox" value="${esc(s.name)}" onchange="$('#spkCnt').textContent=$$('.spkBox').filter(b=>b.checked).length">
-    <span style="flex:1">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${exp.has(s.name.toLowerCase())?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">☀️ patron</span>':""}</span>
+    <span style="flex:1">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${spellReasonTag(why(s),cls)}</span>
     <span class="dim">${s.level===0?"cantrip":"lv "+s.level}</span></label>`).join("")||'<div class="empty">No matches</div>';}
 function applySpellPick(){const c=cur();
   const names=$$(".spkBox").filter(b=>b.checked).map(b=>b.value);
@@ -4428,10 +4477,11 @@ function openSpellBrowser(){
    <div id="spResults"></div>`);
   renderSpellResults();}
 function renderSpellResults(){const q=browserFilter.q.toLowerCase();
-  const exp=browserFilter.cls==="all"?new Set():expandedSpellNames(cur(),browserFilter.cls);
+  const cls=browserFilter.cls,ed=(cur()||{}).edition||"2014";
+  const why=cls==="all"?()=>"base":classSpellFilter(cur(),cls);
   const list=(spellsFor(cur())||[]).filter(s=>
     (browserFilter.lv==="all"||s.level===+browserFilter.lv)&&
-    (browserFilter.cls==="all"||s.classes.some(c=>c.includes(browserFilter.cls))||exp.has(s.name.toLowerCase()))&&
+    why(s)!==""&&
     (!q||s.name.toLowerCase().includes(q)))
     .sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name));
   let html=`<div class="dim" style="margin:2px 0 4px">${list.length} spell${list.length===1?"":"s"}</div>`,lastLv=-1;
@@ -4441,10 +4491,10 @@ function renderSpellResults(){const q=browserFilter.q.toLowerCase();
       html+=`<div class="dim" style="margin:12px 0 6px;font-weight:700;letter-spacing:.05em">${s.level===0?"CANTRIPS":"LEVEL "+s.level}</div>`;}
     html+=`<div class="li">
     <div class="li-head" onclick="this.parentElement.classList.toggle('open')">
-      <div class="li-title">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${exp.has(s.name.toLowerCase())?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">☀️ patron</span>':""}
+      <div class="li-title">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${cls==="all"?"":spellReasonTag(why(s),cls)}
         <div class="li-sub">${s.level===0?"Cantrip":"Level "+s.level} · ${esc(s.school)}</div></div>
       <button class="btn small" onclick="event.stopPropagation();addSrdSpell('${jstr(s.name)}')">Add</button></div>
-    <div class="li-body"><div class="dim">${esc(s.time)} · ${esc(s.range)} · ${esc(s.components)} · ${esc(s.duration)}<br>${esc(s.classes.join(", "))}</div>
+    <div class="li-body"><div class="dim">${esc(s.time)} · ${esc(s.range)} · ${esc(s.components)} · ${esc(s.duration)}<br>${esc(spellBaseClasses(s,ed).join(", "))}</div>
       <p>${esc(s.desc).replace(/\n+/g,"</p><p>")}</p>${s.higher?`<p><b>At higher levels.</b> ${esc(s.higher)}</p>`:""}</div>
   </div>`;}
   $("#spResults").innerHTML=html||'<div class="empty">No matches</div>';}
@@ -5446,7 +5496,8 @@ function runSelfTests(){
       ok(c.spellcasting.spells.every(s=>s.always),"always prepared");
       ok(/cantrips <b>0\//.test(preparedInfo(c)),"not counted as cantrips known");
       const d=celWar(5,"2024");addSubclassSpells(d);
-      eq(d.spellcasting.spells.map(s=>s.name).sort().join(),"Aid,Cure Wounds,Daylight,Light,Revivify,Sacred Flame","2024 up to level 5 (missing ones skipped)");
+      eq(d.spellcasting.spells.map(s=>s.name).sort().join(),"Aid,Cure Wounds,Daylight,Guiding Bolt,Lesser Restoration,Light,Revivify,Sacred Flame","2024 up to level 5");
+      eq(d.spellcasting.spells.filter(s=>s.ph).map(s=>s.name).sort().join(),"Guiding Bolt,Lesser Restoration","ones missing from the library become paste-text placeholders");
     }finally{SRD.spells2014=keep;SRD.spells2024=keep24;}});
   t("the expanded spell list is offered only to 2014 Celestial warlocks",()=>{
     const e=expandedSpellNames(celWar(1),"Warlock");ok(e.has("cure wounds")&&e.has("flame strike")&&e.size===10);
@@ -5801,6 +5852,37 @@ function runSelfTests(){
       castAttackAt(0,3,false);eq(c.spellcasting.slots[3].used,1);ok(/cast with a level 3 slot/.test(shown));}finally{openModal=keep;}
     removeSpell(0);eq(c.heals[0].spellRef,undefined);eq(c.heals[0].spellLevel,1,"level kept for upcasting");
     const h={name:"Both",amt:"1d4",featId:"f",spellRef:"s",up:"1d4",tiers:"5"};sanitizeHeal(h);eq(h.spellRef,undefined);eq(h.up,undefined);eq(JSON.stringify(h.tiers),"[5]");});
+
+  /* ---- v31: class spell lists without subclass spells, oath tag, non-SRD oath spell placeholders ---- */
+  t("2014 class lists: oath/domain/patron spells from Open5e's dnd_class don't leak into the base list",()=>{
+    const o5=(name,cls)=>({name,level:3,classes:cls});
+    eq(spellBaseClasses(o5("Counterspell",["Paladin","Sorcerer","Warlock","Wizard"]),"2014").join(),"Sorcerer,Warlock,Wizard");
+    ok(!spellBaseClasses(o5("Haste",["Druid","Paladin","Sorcerer","Wizard"]),"2014").includes("Paladin"),"Haste");
+    ok(!spellBaseClasses(o5("Hold Person",["Paladin","Cleric"]),"2014").includes("Paladin"),"Hold Person");
+    ok(spellBaseClasses(o5("Divination",["Druid"]),"2014").includes("Cleric"),"Divination is a cleric spell");
+    ok(spellBaseClasses(o5("Faerie Fire",[]),"2014").includes("Bard"),"Faerie Fire is a bard spell");
+    eq(SRD_CLASS_SPELLS_2014.Paladin.split("|").length,31);
+    eq(JSON.stringify(Object.fromEntries(Object.entries(SRD_CLASS_SPELLS_2014).map(([k,v])=>[k,v.split("|").length]))),
+      '{"Bard":112,"Cleric":105,"Druid":105,"Paladin":31,"Ranger":37,"Sorcerer":120,"Warlock":64,"Wizard":204}',"SRD 5.1 list sizes");
+    eq(spellBaseClasses(o5("Homebrew Bolt",["Wizard"]),"2014").join(),"Wizard","unknown 2014 spell keeps its own list");
+    eq(spellBaseClasses(o5("Counterspell",["Sorcerer","Warlock","Wizard"]),"2024").join(),"Sorcerer,Warlock,Wizard","2024 uses its own list");});
+  t("class filter: exact match, own oath spells tagged, level-up picker offers only real picks",()=>{
+    const c=mk(x=>{x.edition="2014";x.classes=[{name:"Paladin",subclass:"Oath of the Ancients",level:12}];});
+    const why=classSpellFilter(c,"Paladin");
+    eq(why({name:"Bless",classes:[]}),"base");eq(why({name:"Moonbeam",classes:["Paladin","Druid"]}),"subclass","own oath spell");
+    eq(why({name:"Counterspell",classes:["Paladin"]}),"","Redemption spell is gone");eq(why({name:"Hold Person",classes:["Paladin"]}),"","Vengeance spell is gone");
+    ok(/oath spell/.test(spellReasonTag("subclass","Paladin")),"oath tag");
+    eq(classSpellFilter(mk(x=>{x.edition="2014";x.classes=[{name:"Paladin",subclass:"",level:12}];}),"Paladin")({name:"Moonbeam"}),"","no oath, no tag");
+    eq(classSpellFilter(c,"Cleric")({name:"Moonbeam"}),"","oath spells only under the oath's own class");});
+  t("non-SRD oath spells become always-prepared placeholders at the right level, once",()=>{
+    const keep=SRD.spells2014;
+    SRD.spells2014=[{name:"Speak with Animals",level:1,school:"divination",time:"1 action",range:"Self",components:"V, S",duration:"10 minutes",conc:false,ritual:true,desc:"talk",higher:"",classes:["Paladin"]}];
+    try{const c=mk(x=>{x.edition="2014";x.classes=[{name:"Paladin",subclass:"Oath of the Ancients",level:3}];});
+      addSubclassSpells(c);const es=c.spellcasting.spells.find(x=>x.name==="Ensnaring Strike");
+      ok(es,"placeholder added");eq(es.level,1);eq(es.always,true);eq(es.ph,true);eq(es.desc,SPELL_PH);
+      ok(c.spellcasting.spells.some(x=>x.name==="Speak with Animals"&&x.source==="srd"),"SRD one from the library");
+      const n=c.spellcasting.spells.length;addSubclassSpells(c);eq(c.spellcasting.spells.length,n,"no duplicates");
+    }finally{SRD.spells2014=keep;}});
 
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
