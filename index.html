@@ -4468,20 +4468,32 @@ function openSpellBrowser(){
   if(!lib){openModal(`<h2>Spell library ${XBTN}</h2><p class="dim">The SRD library for this edition isn't downloaded yet.</p>
     <span id="srdProgress" class="dim"></span><div class="spacer"></div>
     <button class="btn" style="width:100%" onclick="syncSrd().then(()=>{closeModal();openSpellBrowser()})">⬇️ Download SRD library</button>`);return;}
-  browserFilter={q:"",lv:"all",cls:"all"};
+  browserFilter={q:"",lv:"all",cls:"all",hide:false};
   const classes=["all","Bard","Cleric","Druid","Paladin","Ranger","Sorcerer","Warlock","Wizard"];
   openModal(`<h2>Spell library <span class="tag">${esc(EDITIONS[cur().edition])}</span> ${XBTN}</h2>
    <div class="searchwrap"><input id="spq" placeholder="🔍 Search ${lib.length} spells…" oninput="browserFilter.q=this.value;debounced(renderSpellResults)">
    <div class="filter-pills" id="lvPills">${["all",0,1,2,3,4,5,6,7,8,9].map(l=>`<button class="pill ${l==="all"?"on":""}" onclick="browserFilter.lv='${l}';$$('#lvPills .pill').forEach(p=>p.classList.remove('on'));this.classList.add('on');renderSpellResults()">${l==="all"?"All":l===0?"Cantrip":"Lv "+l}</button>`).join("")}</div>
-   <div class="filter-pills" id="clsPills">${classes.map(k=>`<button class="pill ${k==="all"?"on":""}" onclick="browserFilter.cls='${k}';$$('#clsPills .pill').forEach(p=>p.classList.remove('on'));this.classList.add('on');renderSpellResults()">${k==="all"?"All classes":k}</button>`).join("")}</div></div>
+   <div class="filter-pills" id="clsPills">${classes.map(k=>`<button class="pill ${k==="all"?"on":""}" onclick="browserFilter.cls='${k}';$$('#clsPills .pill').forEach(p=>p.classList.remove('on'));this.classList.add('on');renderSpellResults()">${k==="all"?"All classes":k}</button>`).join("")}</div>
+   <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin-top:6px"><input type="checkbox" id="spHideOwn" onchange="browserFilter.hide=this.checked;renderSpellResults()"> Hide spells I have</label></div>
    <div id="spResults"></div>`);
   renderSpellResults();}
+/* How a library spell is already on this character's sheet: "always" (oath/domain/feature), "item", "prepared",
+   "known" (on the sheet, not prepared; cantrips are always "known"), or "" (not on the sheet). Matched by name, case-insensitive. */
+function spellOwnState(c,s){const nm=String(s.name||"").toLowerCase();
+  const own=((c&&c.spellcasting&&c.spellcasting.spells)||[]).filter(x=>String(x.name||"").toLowerCase()===nm);
+  if(!own.length)return "";
+  if(own.some(x=>x.always))return "always";
+  if(own.some(x=>x.prepared&&!x.fromItem&&(+x.level||0)>0))return "prepared";
+  if(own.every(x=>x.fromItem))return "item";
+  return "known";}
+const OWN_BADGE={always:"✓ Always",prepared:"✓ Prepared",known:"✓ Known",item:"✓ 🎁 Item"};
 function renderSpellResults(){const q=browserFilter.q.toLowerCase();
-  const cls=browserFilter.cls,ed=(cur()||{}).edition||"2014";
+  const c=cur(),cls=browserFilter.cls,ed=(c||{}).edition||"2014";
   const why=cls==="all"?()=>"base":classSpellFilter(cur(),cls);
   const list=(spellsFor(cur())||[]).filter(s=>
     (browserFilter.lv==="all"||s.level===+browserFilter.lv)&&
     why(s)!==""&&
+    (!browserFilter.hide||!spellOwnState(c,s))&&
     (!q||s.name.toLowerCase().includes(q)))
     .sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name));
   let html=`<div class="dim" style="margin:2px 0 4px">${list.length} spell${list.length===1?"":"s"}</div>`,lastLv=-1;
@@ -4493,17 +4505,18 @@ function renderSpellResults(){const q=browserFilter.q.toLowerCase();
     <div class="li-head" onclick="this.parentElement.classList.toggle('open')">
       <div class="li-title">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${cls==="all"?"":spellReasonTag(why(s),cls)}
         <div class="li-sub">${s.level===0?"Cantrip":"Level "+s.level} · ${esc(s.school)}</div></div>
-      <button class="btn small" onclick="event.stopPropagation();addSrdSpell('${jstr(s.name)}')">Add</button></div>
+      ${(own=>own?`<span class="tag" style="color:var(--green);border-color:var(--green);white-space:nowrap" title="Already on your sheet">${OWN_BADGE[own]}</span>`
+        :`<button class="btn small" onclick="event.stopPropagation();addSrdSpell('${jstr(s.name)}')">Add</button>`)(spellOwnState(c,s))}</div>
     <div class="li-body"><div class="dim">${esc(s.time)} · ${esc(s.range)} · ${esc(s.components)} · ${esc(s.duration)}<br>${esc(spellBaseClasses(s,ed).join(", "))}</div>
       <p>${esc(s.desc).replace(/\n+/g,"</p><p>")}</p>${s.higher?`<p><b>At higher levels.</b> ${esc(s.higher)}</p>`:""}</div>
   </div>`;}
   $("#spResults").innerHTML=html||'<div class="empty">No matches</div>';}
 function addSrdSpell(name){const s=(spellsFor(cur())||[]).find(x=>x.name===name);if(!s)return;
   const sc=cur().spellcasting;
-  if(sc.spells.some(x=>x.name===s.name)){toast("Already known");return;}
+  if(spellOwnState(cur(),s)){toast("Already on your sheet");return;}
   sc.spells.push({name:s.name,level:s.level,school:s.school,time:s.time,range:s.range,components:s.components,
     duration:s.duration,conc:s.conc,ritual:s.ritual,prepared:false,desc:s.desc,higher:s.higher,source:"srd"});
-  touch();renderTab();toast("✨ "+esc(s.name)+" added");}
+  touch();renderTab();if($("#spResults"))renderSpellResults();toast("✨ "+esc(s.name)+" added");}
 function openItemBrowser(){
   if(!SRD.items){openModal(`<h2>Item library ${XBTN}</h2><p class="dim">The SRD library isn't downloaded yet.</p>
     <span id="srdProgress" class="dim"></span><div class="spacer"></div>
@@ -5883,6 +5896,22 @@ function runSelfTests(){
       ok(c.spellcasting.spells.some(x=>x.name==="Speak with Animals"&&x.source==="srd"),"SRD one from the library");
       const n=c.spellcasting.spells.length;addSubclassSpells(c);eq(c.spellcasting.spells.length,n,"no duplicates");
     }finally{SRD.spells2014=keep;}});
+
+  /* ---- v32: library marks spells already on the sheet ---- */
+  t("spell library: spells on the sheet show their state instead of Add; hide toggle; Add flips the badge",()=>{
+    const keep=SRD.spells2014;const sp=(name,level)=>({name,level,school:"x",time:"",range:"",components:"",duration:"",conc:false,ritual:false,desc:"",higher:"",classes:["Wizard"]});
+    SRD.spells2014=[sp("Light",0),sp("Shield",1),sp("Sleep",1),sp("Fly",3),sp("Haste",3),sp("Web",2)];
+    try{const c=mk(x=>{x.edition="2014";x.classes=[{name:"Wizard",subclass:"",level:5}];x.spellcasting.spells.push(
+        {name:"light",level:0},{name:"Shield",level:1,prepared:true},{name:"Sleep",level:1,prepared:false},{name:"Fly",level:3,always:true},{name:"Haste",level:3,prepared:true,fromItem:"Wand"});});
+      eq(["Light","Shield","Sleep","Fly","Haste","Web"].map(n=>spellOwnState(c,{name:n})).join(),"known,prepared,known,always,item,","states (case-insensitive)");
+      openModal=real.openModal;openSpellBrowser();const html=$("#spResults").innerHTML;
+      ok(/✓ Prepared/.test(html)&&/✓ Always/.test(html)&&/✓ Known/.test(html),"badges shown");
+      eq((html.match(/addSrdSpell\(/g)||[]).length,1,"only Web keeps its Add button");
+      browserFilter.hide=true;renderSpellResults();ok(!/Shield/.test($("#spResults").innerHTML)&&/Web/.test($("#spResults").innerHTML),"hide toggle");
+      browserFilter.hide=false;addSrdSpell("Web");eq(spellOwnState(c,{name:"Web"}),"known","added unprepared");
+      ok(!/addSrdSpell\(/.test($("#spResults").innerHTML),"list re-rendered with the new badge");
+      const n=c.spellcasting.spells.length;addSrdSpell("Web");eq(c.spellcasting.spells.length,n,"no duplicate");
+    }finally{real.closeModal();openModal=()=>{};SRD.spells2014=keep;}});
 
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
