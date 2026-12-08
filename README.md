@@ -26,6 +26,8 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Active vs passive**: the Features tab is split into ⚡ Active (actions, limited uses) and 🧬 Passive (always on).
 - **Slot-powered abilities**: features that expend spell slots (Divine Smite & co.) are detected and get a Cast button in the Spells tab that spends the slot level you choose.
 - **Channel Divinity** is always added for Paladins & Clerics with correct per-class/per-edition uses (incl. 2024 "regain 1 on short rest").
+- **Subclass spells**: every official subclass with a spell list (domains, oaths, circles, patrons, Aberrant/Clockwork, rangers, artificers…) adds its spells as always prepared; expanded lists (2014 patrons, Divine Soul, dunamancy) are offered in the spell picker with a ☀️ tag. Lists that depend on a choice (Circle of the Land, Genie, Divine Soul) get a picker in ✏️ Edit character. Spells missing from the SRD become "paste text" placeholders.
+- **📖 Reference links**: non-SRD spells and subclass features show a small 📖 link to 5etools (or D&D Beyond — ⚙️ → SRD database).
 - **Level-up spell choice**: when a level grants new spells/cantrips or unlocks a new slot level, a picker opens with your class's spell list and the suggested number to learn/prepare.
 - **Resistances & Immunities**: a collapsible Main-tab section (tap to expand, badge shows the count) tracks damage resistances / immunities / vulnerabilities (tap to cycle), condition immunities, and free-text "flavour" entries (e.g. "nonmagical bludgeoning"). Items and features can grant all of them — including condition immunities — via their Effects (shown with ✦, active while equipped/attuned).
 - 🎆 Rolls that total exactly **14** get fireworks. You know why.
