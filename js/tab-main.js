@@ -99,6 +99,7 @@ function renderMain(){const c=cur();const pb=profBonus(c);
           <div class="li-sub">${attackDmgLabel(c,a)} ${spellOutcomeShort(a)?"· "+esc(spellOutcomeShort(a)):""} ${a.notes?"· "+esc(a.notes):""}${am?` · 🏹 ${+am.qty||0} ${esc(am.name)}`:""}${featUsesTxt(c,linkedFeature(c,a))?" · "+featUsesTxt(c,linkedFeature(c,a)):""}</div></div>
         <button class="btn ghost small" onclick="rollAttackHit(${i})">${isSaveAtk(a)||isAutoAtk(a)?attackHitLabel(c,a):fmt(hit)}</button>
         ${(a.dmgParts||[]).length?`<button class="btn ghost small" onclick="rollAttackDamage(${i})">DMG</button>`:""}
+        ${(a.dmgParts||[]).length&&!isSaveAtk(a)&&!isAutoAtk(a)?`<button class="iconbtn" title="Critical hit, Smite, Sneak Attack" onclick="extrasModal(${i})">💥</button>`:""}
         <button class="iconbtn" onclick="editAttack(${i})">✏️</button>
       </div></div>`;}).join(""):'<div class="empty">No attacks yet — add manually or equip a weapon in Items</div>'}</div>
   </div>
@@ -478,7 +479,7 @@ function rollAttackHit(i){const c=cur();const a=c.attacks[i];
     note="🏹 "+am.qty+" "+esc(am.name)+" left";}
   const n=spellPlan(c,a).rays;
   if(n>1)note=(note?note+" · ":"")+"×"+n+" — roll once for each";
-  d20Roll(a.name+" attack",attackBonus(c,a),note);}
+  d20Roll(a.name+" attack",attackBonus(c,a),note,{atk:i,critAt:critRange(c,a)});}
 /* Spell attacks (kind "spell") use the spellcasting pipeline: spell.atk / spell.dc / dmg.spell, never the weapon
    bonuses (atk.*, dmg.all, magic weapon, weapon damage dice). How a spell attack resolves:
    a.save = ability → the targets make a saving throw · a.autoHit → it simply hits (Magic Missile) · else an attack roll.
@@ -621,22 +622,104 @@ function spellOutcome(a){if(!resolvesLikeSpell(a))return "";const l=[];
   return l.join(" · ");}
 function spellOutcomeShort(a){if(!resolvesLikeSpell(a))return "";
   return [isSaveAtk(a)&&a.onSave==="half"?"half on save":"",a.cond||""].filter(Boolean).join(" · ");}
-function rollAttackDamage(i,lvl){const c=cur();const a=c.attacks[i];
+/* ================== CRITS, SMITE, SNEAK ATTACK ==================
+   Roll damage on an attack first asks about the extras that could apply, only when one could: a critical hit
+   (pre-ticked when the last attack roll was in the crit range), Smite, Sneak Attack. Each has a per-character
+   "don't ask again" (c.dontAsk critAsk / smiteAsk / sneakAsk); 💥 on the attack opens the step any time.
+   A crit doubles every damage die (weapon, spell, Hex, Smite, Sneak Attack), never flat bonuses. */
+let _lastAtkRoll=null; /* {cid, i, crit} from the last attack roll shown */
+function featNamed(c,re){return (c.features||[]).find(f=>re.test(String(f.name||"").trim()))||null;}
+/* lowest natural d20 that crits: Champion 19 / 18 on weapon attacks, minus the generic "crit" effect */
+function critRange(c,a){let r=20;
+  if(isWeaponAtk(a)){if(featNamed(c,/^superior critical$/i))r=18;else if(featNamed(c,/^improved critical$/i))r=19;}
+  r-=Math.max(0,Math.floor(bonusFor(c,"crit",atkCtx(a,c))));
+  return Math.max(2,Math.min(20,r));}
+const isMeleeWeapon=a=>isWeaponAtk(a)&&a.kind!=="ranged";
+/* the weapon's own die, for "one extra weapon damage die" (Brutal Critical, Savage Attacks) */
+function weaponDie(a){const m=/(\d*)d(\d+)/i.exec(((a.dmgParts||[])[0]||{}).d||"");return m?"1d"+m[2]:null;}
+/* 2014 crit riders: Brutal Critical (Barbarian 9/13/17) and Savage Attacks, melee weapon crits only */
+function critRiders(c,a){const out=[];if(c.edition==="2024"||!isMeleeWeapon(a)||!weaponDie(a))return out;
+  if(featNamed(c,/^brutal critical$/i)){const b=classLv(c,"Barbarian"),n=b>=17?3:b>=13?2:b>=9?1:0;
+    if(n)out.push({label:"Brutal Critical",dice:n+weaponDie(a).slice(1)});}
+  if(featNamed(c,/^savage attacks$/i))out.push({label:"Savage Attacks",dice:weaponDie(a)});
+  return out;}
+/* Smite: 2014 Divine Smite (feature); 2024 Divine Smite (spell on the sheet, or Paladin's Smite with its free cast).
+   Melee weapon hits only. Returns the ways to pay for it right now, or null. */
+function smiteInfo(c,a){if(!isMeleeWeapon(a))return null;
+  const e24=c.edition==="2024";
+  const spell=((c.spellcasting||{}).spells||[]).some(s=>/^divine smite$/i.test(String(s.name||"").trim()));
+  const free=e24?featNamed(c,/^paladin'?s smite$/i):null;
+  if(!(e24?(spell||free):featNamed(c,/^divine smite$/i)))return null;
+  const sc=c.spellcasting||{},opts=[];
+  for(let l=1;l<=9;l++){const s=(sc.slots||{})[l];if(s&&s.max-s.used>0)opts.push({key:"s"+l,lvl:l,label:"Level "+l+" slot",left:s.max-s.used});}
+  const p=sc.pact||{};if(p.max-p.used>0&&p.level>0)opts.push({key:"p",lvl:p.level,label:"Pact slot (level "+p.level+")",left:p.max-p.used});
+  if(free&&maxUses(c,free)>0&&(free.usesLeft??maxUses(c,free))>0)opts.unshift({key:"f",lvl:1,label:"Free cast (Paladin's Smite)",left:free.usesLeft??maxUses(c,free),feat:free});
+  return opts.length?{opts,e24}:null;}
+/* 2d8 at 1st level, +1d8 per level above; 2014 caps at 5d8; +1d8 against undead or fiends */
+function smiteDice(c,lvl,undead){let n=1+Math.max(1,lvl);if(c.edition!=="2024")n=Math.min(5,n);return (n+(undead?1:0))+"d8";}
+function spendSmite(c,info,key){const o=info.opts.find(x=>x.key===key);if(!o)return null;const sc=c.spellcasting;
+  if(o.key==="f")o.feat.usesLeft=(o.feat.usesLeft??maxUses(c,o.feat))-1;
+  else if(o.key==="p")sc.pact.used++;else sc.slots[o.lvl].used++;
+  return o;}
+/* Sneak Attack: Rogues, finesse or ranged weapons (an unlinked attack using Dexterity counts as finesse) */
+function sneakDice(c,a){if(!isWeaponAtk(a)||!featNamed(c,/^sneak attack$/i))return null;
+  const r=classLv(c,"Rogue");if(!r)return null;
+  const it=a.itemId?itemById(c,a.itemId):null;
+  const ok=a.kind==="ranged"||!!(it&&it.weapon&&it.weapon.finesse)||attackAbility(c,a)==="dex";
+  return ok?Math.ceil(r/2)+"d6":null;}
+function damageExtras(c,a,i){const rollable=!isSaveAtk(a)&&!isAutoAtk(a);
+  const last=rollable&&_lastAtkRoll&&_lastAtkRoll.cid===c.id&&_lastAtkRoll.i===i&&_lastAtkRoll.crit;
+  const smite=rollable?smiteInfo(c,a):null,sneak=rollable?sneakDice(c,a):null,da=c.dontAsk||{};
+  return {rollable,lastCrit:!!last,smite,sneak,ask:(last&&!da.critAsk)||(!!smite&&!da.smiteAsk)||(!!sneak&&!da.sneakAsk)};}
+function extrasModal(i,lvl){const c=cur();const a=c.attacks[i];if(!a)return;const ex=damageExtras(c,a,i);
+  const lbl=(id,txt,on)=>`<label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin:6px 0"><input type="checkbox" id="${id}" ${on?"checked":""}><span>${txt}</span></label>`;
+  const asks=[];
+  let h=`<h2>🎲 ${esc(a.name)} damage ${XBTN}</h2>`;
+  if(ex.rollable){h+=lbl("xCrit","💥 Critical hit <span class=\"dim\">— every damage die doubled"+(ex.lastCrit?"; your roll was in your crit range":"")+"</span>",ex.lastCrit);
+    asks.push(["critAsk","crits"]);}
+  if(ex.smite){const und=lbl("xUndead","Target is undead or a fiend (+1d8)",false);
+    h+=`<div class="card" style="background:var(--card2);margin:8px 0"><b>✨ Smite</b>${ex.smite.e24?' <span class="dim">(Divine Smite spell, once per turn)</span>':""}
+      <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin:6px 0"><input type="radio" name="xSm" value="" checked style="width:auto;flex:none"><span>No smite</span></label>
+      ${ex.smite.opts.map(o=>`<label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin:6px 0"><input type="radio" name="xSm" value="${o.key}" style="width:auto;flex:none"><span>${esc(o.label)} <span class="dim">· ${o.left} left · ${smiteDice(c,o.lvl,false)} radiant</span></span></label>`).join("")}
+      ${und}</div>`;asks.push(["smiteAsk","Smite"]);}
+  if(ex.sneak){h+=lbl("xSneak","🗡️ Sneak Attack ("+ex.sneak+") <span class=\"dim\">— once per turn; you need advantage, or an ally next to the target</span>",false);asks.push(["sneakAsk","Sneak Attack"]);}
+  if(!ex.smite&&!ex.sneak&&!ex.rollable){toast("No extras apply to this attack");return;}
+  h+=`<div class="dim" style="margin-top:8px">Don't ask again when rolling damage: ${asks.map(([k,n])=>`<label style="display:inline-flex;align-items:center;gap:4px;text-transform:none;font-size:13px;margin:0 8px 0 0"><input type="checkbox" class="xAsk" value="${k}" ${(c.dontAsk||{})[k]?"checked":""}>${n}</label>`).join("")}</div>
+   <div class="spacer"></div><button class="btn" style="width:100%" onclick="extrasRoll(${i},${+lvl||0})">🎲 Roll damage</button>`;
+  openModal(h);}
+function extrasRoll(i,lvl){const c=cur();c.dontAsk=c.dontAsk||{};
+  $$(".xAsk").forEach(b=>{if(b.checked)c.dontAsk[b.value]=true;else delete c.dontAsk[b.value];});
+  const sm=$$('input[name="xSm"]').find(r=>r.checked);
+  const opt={crit:!!($("#xCrit")&&$("#xCrit").checked),smite:sm?sm.value:"",undead:!!($("#xUndead")&&$("#xUndead").checked),sneak:!!($("#xSneak")&&$("#xSneak").checked)};
+  touch();closeModal();rollAttackDamage(i,lvl||undefined,opt);}
+function rollAttackDamage(i,lvl,opt){const c=cur();const a=c.attacks[i];if(!a)return;
   const plan=spellPlan(c,a,lvl);const parts=plan.parts;if(!parts.length){toast("No damage set");return;}
+  if(!opt){const ex=damageExtras(c,a,i);if(ex.ask){extrasModal(i,lvl);return;}opt={crit:ex.lastCrit};}
+  _lastAtkRoll=null; /* a crit is used up by its damage roll */
+  const crit=!!opt.crit,dbl=d=>crit?scaleDice(d,2):d,ctx=atkCtx(a,c);
   let total=0;const lines=[];const fl=attackDmgFlats(c,a);
+  const roll=(dice,label,t)=>{const r=rollExpr(dbl(dice));if(r){total+=r.total;lines.push(`<div><b>${r.total}</b> ${t?esc(t)+" ":""}<span class="dim">${esc(label)} ${esc(r.detail)}</span></div>`);}};
   for(let k=0;k<plan.rays;k++){let sub=0;
     if(plan.rays>1)lines.push(`<div class="dim" style="margin-top:4px">#${k+1}</div>`);
-    parts.forEach((p,j)=>{const pr=parseDmg(c,p.d);const r=(pr.diceOnly&&rollExpr(pr.diceOnly))||{total:0,detail:""};
+    parts.forEach((p,j)=>{const pr=parseDmg(c,p.d);const r=(pr.diceOnly&&rollExpr(dbl(pr.diceOnly)))||{total:0,detail:""};
       const extra=(fl[j]||0)+partFlat(c,p);
       const t=r.total+extra;sub+=t;
       lines.push(`<div><b>${t}</b> ${esc(p.t||"damage")} <span class="dim">${esc(r.detail)}${extra?" "+fmt(extra):""}</span></div>`);});
-    attackDiceExtras(c,a).forEach(b=>{const r=rollExpr(b.dice);
-      if(r){sub+=r.total;lines.push(`<div><b>${r.total}</b> ${b.t?esc(b.t)+" ":""}<span class="dim">${esc(b.label)} ${esc(r.detail)}</span></div>`);}});
-    total+=sub;}
+    total+=sub;
+    attackDiceExtras(c,a).forEach(b=>roll(b.dice,b.label,b.t));}
+  if(crit)critRiders(c,a).forEach(b=>{const r=rollExpr(b.dice);if(r){total+=r.total;lines.push(`<div><b>${r.total}</b> <span class="dim">${esc(b.label)} ${esc(r.detail)}</span></div>`);}}); /* extra dice, not doubled */
+  let spent="";
+  if(opt.smite){const info=smiteInfo(c,a);const o=info&&spendSmite(c,info,opt.smite);
+    if(o){roll(smiteDice(c,o.lvl,opt.undead),"Smite ("+o.label+(opt.undead?", undead/fiend":"")+")","radiant");
+      diceDetail(c,"dmg.smite",ctx).forEach(b=>roll(b.dice,b.label,b.t||"radiant"));
+      bonusDetail(c,"dmg.smite",ctx).forEach(b=>{total+=b.v;lines.push(`<div><b>${fmt(b.v)}</b> <span class="dim">${esc(b.src)} (smite)</span></div>`);});
+      spent=" · ✨ "+o.label+" spent";}}
+  if(opt.sneak){const sd=sneakDice(c,a);if(sd)roll(sd,"Sneak Attack",(parts[0]||{}).t||"");}
   const lvTxt=plan.above>0?" (level "+plan.lvl+")":"";
-  logRoll(a.name+" damage"+lvTxt,total);
+  logRoll(a.name+" damage"+lvTxt+(crit?" (crit)":""),total);
+  if(spent){touch();renderTab();}
   const out=spellOutcome(a);
-  toast(`<div><b>${esc(a.name)} damage${lvTxt}</b></div>`+bigHtml(total)+(plan.rays>1?`<div class="dim">${plan.rays} total — each one hits separately</div>`:"")+lines.join("")+(out?`<div class="dim" style="margin-top:4px">${esc(out)}</div>`:""),plan.rays>1?9000:6000);}
+  toast(`<div><b>${esc(a.name)} damage${lvTxt}</b>${crit?' <span class="good">CRIT</span>':""}</div>`+bigHtml(total)+(plan.rays>1?`<div class="dim">${plan.rays} total — each one hits separately</div>`:"")+lines.join("")+(out?`<div class="dim" style="margin-top:4px">${esc(out)}</div>`:"")+(spent?`<div class="dim">${spent.slice(3)}</div>`:""),plan.rays>1||opt.smite||opt.sneak||crit?9000:6000);}
 function editAbilities(mode){const c=cur();mode=mode||"manual";
   const pills=["manual","array","pointbuy"].map(m=>`<button class="pill ${mode===m?"on":""}" onclick="editAbilities('${m}')">${m==="manual"?"✍️ Manual":m==="array"?"📋 Standard array":"🧮 Point buy"}</button>`).join("");
   let body="";

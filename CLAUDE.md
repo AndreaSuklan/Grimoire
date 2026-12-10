@@ -55,7 +55,7 @@ Each file keeps the original banner comments: `grep -n "/\* =\{10,\}" js/*.js` l
 | `js/engine.js` | EFFECTS ENGINE | `evalFormula`, `activeEffects`, `ruleEffects`, `effectsFor`, `bonusFor`/`bonusDetail`/`diceDetail`, buffs, concentration, AC, item enrichment, breakdown popups, effects editor |
 | `js/shell.js` | NAVIGATION, STATUS STRIP, MODAL, DICE ROLLER, CHARACTER LIST | screens, `renderTab`, `openModal`, `d20Roll`, roll log, list, export, print |
 | `js/levels.js` | CLASS AUTOMATION ENGINE, NEW CHARACTER WIZARD, IDENTITY / LEVEL EDITOR | `syncClassFeatures`, subclass spells, `autoSlotsFromClasses`, creation flow, `editIdentity` |
-| `js/tab-main.js` | MAIN TAB, ABILITY ATTACKS & HEALING, COMPANIONS… | abilities, HP, attacks, healing, allies, damage & death saves, rests, defenses |
+| `js/tab-main.js` | MAIN TAB, ABILITY ATTACKS & HEALING, COMPANIONS…, CRITS/SMITE/SNEAK ATTACK | abilities, HP, attacks, healing, allies, damage & death saves, rests, defenses; the damage step (`damageExtras`, `extrasModal`, `critRange`, `smiteInfo`, `sneakDice`) |
 | `js/tab-spells.js` | SKILLS TAB, SPELLS TAB | skills; spells, slots, level-up spell picker |
 | `js/tab-inventory.js` | INVENTORY TAB | items, coins, encumbrance |
 | `js/tab-features.js` | FEATURES TAB | features, feats, ASI, level-up queue (`qPush`/`qNext`), planner |

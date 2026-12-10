@@ -46,7 +46,9 @@ function expectedClassFeatures(c){ // Map fid -> feature for this char's classes
   return out;}
 function classUses(c,cls,name,desc,libUses,libRecharge){ /* class+edition aware uses */
   const ov=CLASS_USES[cls+"|"+name];
-  if(ov)return {...(ov[c.edition]||ov["2014"])};
+  if(ov){const r={...(ov[c.edition]||ov["2014"])};
+    if(r.shortFrom){if(classLv(c,cls)>=r.shortFrom)r.recharge="short";delete r.shortFrom;}
+    return r;}
   /* CD options draw from the shared Channel Divinity pool — no own uses */
   if(/^channel divinity[:\s]/i.test(name)&&!/^channel divinity$/i.test(String(name).trim()))return {uses:0,recharge:"long"};
   if(libUses)return {uses:libUses,recharge:libRecharge||"long"};

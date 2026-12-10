@@ -395,7 +395,8 @@ function recoverFrom(how){
   save();closeModal();showList();
   toast(pd?"↩ Last good copy restored":"Started fresh. The damaged data is kept aside on this device.");}
 /* "Don't ask again" answers live per character in c.dontAsk[key]; ⚙️ lists them with an "Ask again" button. */
-const DONT_ASK_LABELS={hpLevelUp:"Hit points on level-up: always take the average",dmgDetails:"Damage taken: just ask for the amount (no type or source)"};
+const DONT_ASK_LABELS={hpLevelUp:"Hit points on level-up: always take the average",dmgDetails:"Damage taken: just ask for the amount (no type or source)",
+  critAsk:"Critical hits: double the dice without asking",smiteAsk:"Smite: don't offer it when rolling damage (💥 on the attack still does)",sneakAsk:"Sneak Attack: don't offer it when rolling damage (💥 on the attack still does)"};
 function resetDontAsk(k){const c=cur();if(!c)return;delete c.dontAsk[k];touch();openSrdManager();toast("The app will ask again");}
 /* ---- homebrew shapes (stored app-wide, also restored from backups): anything else is dropped ---- */
 const _str=(v,d="")=>typeof v==="string"?v:d;
