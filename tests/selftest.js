@@ -2095,6 +2095,37 @@ function runSelfTests(){
       $("#nw_race").value="Elf (High)";eq(originIdFromInput($("#nw_race"),"race","2014"),"Elf (High)|PHB","typed: exact name");
       $("#nw_race").value="Something homebrew";eq(originIdFromInput($("#nw_race"),"race","2014"),undefined);
     }finally{real.closeModal();openModal=()=>{};_orgKind="";}});
+
+  /* ---- 2024 origin rules (v48) ---- */
+  const runQ=()=>{const fn=_mq.shift();if(fn)fn();};
+  t("2024 background: ability increases only among its own three abilities",()=>{wtReset();openModal=real.openModal;
+    try{const c=mk(x=>{x.edition="2024";x.background="Acolyte";x.abilities.wis=14;});applyBackground(c);
+      runQ();const opts=[...document.querySelectorAll("#bga1 option")].map(o=>o.value);eq(opts.join(),"int,wis,cha","only the background's abilities");
+      $("#bga1").value="wis";$("#bga2").value="wis";bgAsiApply("int,wis,cha");ok(!c.features.some(f=>f.name==="Ability Scores (Background)"),"same ability twice refused");
+      $("#bga2").value="cha";bgAsiApply("int,wis,cha");eq(abl(c,"wis"),16);eq(abl(c,"cha"),11);
+      _mq.splice(0);bgAsiPrompt("Acolyte",["int","wis","cha"]);$("#bgaMode").checked=true;bgAsiApply("int,wis,cha");
+      eq(c.features.filter(f=>f.name==="Ability Scores (Background)").length,1,"applied once (a redo replaces it)");eq(abl(c,"wis"),15);eq(abl(c,"int"),11);
+    }finally{real.closeModal();openModal=()=>{};wtReset();}});
+  t("2024 background: its own origin feat, with the spell list it names",()=>{wtReset();openModal=real.openModal;
+    try{const c=mk(x=>{x.edition="2024";x.background="Acolyte";});applyBackground(c);_mq.shift();
+      runQ();ok(/Take Magic Initiate \(Cleric\)/.test($("#modal,.modal")?document.body.innerHTML:""),"offers the background's feat");
+      takeOriginFeat("Magic Initiate|XPHB","Magic Initiate (Cleric)");
+      const f=c.features.find(x=>x.source==="feat");eq(f.featRef,"Magic Initiate|XPHB");ok(/Cleric spell list/.test(f.desc));
+    }finally{real.closeModal();openModal=()=>{};wtReset();}});
+  t("2024 character, older background: any abilities and an origin feat of your choice",()=>{wtReset();openModal=real.openModal;
+    try{const c=mk(x=>{x.edition="2024";x.background="Far Traveler";x.backgroundId="Far Traveler|SCAG";});applyBackground(c);
+      runQ();eq(document.querySelectorAll("#bga1 option").length,6,"any ability");
+      _mq.shift();runQ();ok(!/Take /.test(document.body.innerHTML.match(/<h2>[\s\S]*?Skip<\/button>/)[0]),"no fixed feat");
+      featPicker("O");eq(_featCat,"O","the list opens on origin feats");
+    }finally{real.closeModal();openModal=()=>{};_featCat="";wtReset();}});
+  t("a 2014 character's background asks for neither (its race gives the increases)",()=>{wtReset();
+    const c=mk(x=>{x.edition="2014";x.background="Acolyte";});applyBackground(c);eq(_mq.length,0);wtReset();});
+  t("races that grant a feat ask for it: 2024 Human (origin), Variant Human (any)",()=>{wtReset();openModal=real.openModal;
+    try{const c=mk(x=>{x.edition="2024";x.race="Human";x.raceId="Human|XPHB";});applyRace(c);
+      ok(_mq.length>=1);while(_mq.length>1)_mq.shift();runQ();ok(/origin feat of your choice/.test(document.body.innerHTML),"origin feat asked");wtReset();
+      const d=mk(x=>{x.edition="2014";x.race="Human (Variant)";});applyRace(d);while(_mq.length>1)_mq.shift();runQ();
+      ok(/a feat of your choice/.test(document.body.innerHTML),"Variant Human: a feat");
+    }finally{real.closeModal();openModal=()=>{};wtReset();}});
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;

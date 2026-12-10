@@ -424,13 +424,13 @@ function qNext(){const fn=_mq.shift();if(fn)fn();else{closeModal();renderTab();}
 /* ---- feats ---- */
 let _featBook="mine",_featOther=false,_featCat="";
 const FEAT_CATS={O:"Origin",G:"General",FS:"Fighting Style",EB:"Epic Boon",D:"Dragonmark",DG:"Dragonmark (greater)"};
-function featPicker(){const c=cur();_featBook="mine";_featOther=false;_featCat="";
+function featPicker(cat){const c=cur();_featBook="mine";_featOther=false;_featCat=c.edition==="2024"&&FEAT_CATS[cat]?cat:"";
   const feats=allFeats().filter(f=>f.ed==="any"||f.ed===c.edition);
   openModal(`<h2>Pick a feat ${lvX()}</h2>
    <div class="searchwrap"><input id="featQ" placeholder="🔍 Search feats…" oninput="renderFeatList(this.value)">
    <div class="row" style="margin-top:6px;align-items:center">${bookSelectHtml(feats.map(f=>featBook(f,c.edition)),"mine","_featBook=this.value;renderFeatList($('#featQ').value)")}
     <label style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:13px;flex:none;margin:0"><input type="checkbox" onchange="_featOther=this.checked;renderFeatList($('#featQ').value)"> Other edition</label></div>
-   ${c.edition==="2024"?`<select style="margin-top:6px" onchange="_featCat=this.value;renderFeatList($('#featQ').value)"><option value="">All kinds of feat</option>${Object.entries(FEAT_CATS).map(([k,v])=>`<option value="${k}">${v} feats</option>`).join("")}</select>`:""}</div>
+   ${c.edition==="2024"?`<select style="margin-top:6px" onchange="_featCat=this.value;renderFeatList($('#featQ').value)"><option value="">All kinds of feat</option>${Object.entries(FEAT_CATS).map(([k,v])=>`<option value="${k}" ${k===_featCat?"selected":""}>${v} feats</option>`).join("")}</select>`:""}</div>
    <div id="featList"></div>
    <p class="dim">Ability increases, skills, spells and numeric bonuses (initiative, HP, speed…) are applied automatically. Prerequisites are shown, not checked. Feats not listed here can be added as a normal feature.</p>
    ${lvAsiCtx()?`<button class="btn ghost small" onclick="lvAsiBack()">← Back to the ability scores</button>`:""}`);
@@ -473,6 +473,7 @@ function applyFeat(f,ch){const c=cur();if(!f)return;
   (f.skills||[]).forEach(k=>c.skills[k]=Math.max(c.skills[k]||0,1));
   if(ch.skills&&ch.skills.length){ch.skills.forEach(k=>c.skills[k]=Math.max(c.skills[k]||0,1));
     extra+=" ("+ch.skills.length+" skills)";}
+  if(ch.note)extra+=" ("+String(ch.note).slice(0,80)+")";
   const nf={id:uid(),name:f.name,source:"feat",featRef:originId(f),
     desc:[f.desc||[f.pre?"Prerequisite: "+f.pre+".":"",f.m||""].filter(Boolean).join(" "),extra?"Chosen:"+extra:"",f.desc||f.custom?"":ORIGIN_PH].filter(Boolean).join("\n\n"),
     uses:f.uses||0,recharge:f.recharge||"long",effects,kind:f.uses?"active":"passive"};
@@ -636,7 +637,7 @@ function learnInvocation(ref,cantrip){const c=cur();const x=invByRef(ref);if(!x)
   touch();toast("🔮 "+esc(f.name)+(swap?" replaces "+esc(swap.name):" learned")+(f.effects.length?" — bonus applied":""));
   _invSwap=null;
   const wl=_invWl;
-  if(x.originFeat){featPicker();_featThen=()=>invocationPickModal(wl);return;} /* 2024 Lessons of the First Ones: a feat, then back here */
+  if(x.originFeat){featPicker("O");_featThen=()=>invocationPickModal(wl);return;} /* 2024 Lessons of the First Ones: a feat, then back here */
   invocationPickModal(wl);}
 /* a known invocation that needs f (as its pact or its prerequisite invocation), or null */
 function invDependent(c,f){const base=String(f.name).replace(/\s*\(.*\)$/,"").toLowerCase();

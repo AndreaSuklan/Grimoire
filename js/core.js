@@ -317,7 +317,8 @@ function applyRace(c,prev){
     if(old&&ch.abl)qPush(()=>raceAblPrompt(r.name,ch.abl));
     if(old&&ch.lineage)qPush(()=>raceLineagePrompt(r.name));
     if(ch.skills)qPush(()=>raceSkillsPrompt(ch.skills.count,ch.skills.from));
-    if(Array.isArray(r.size))qPush(()=>raceSizePrompt(r.size));}
+    if(Array.isArray(r.size))qPush(()=>raceSizePrompt(r.size));
+    (r.traits||[]).filter(t=>t.feat).forEach(t=>qPush(()=>originFeatPrompt(r.name+" — "+t.name,t.feat==="O"&&c.edition==="2024"?"O":"")));}
   return added;}
 function raceDragonPrompt(){
   const types=[["Black/Copper","acid"],["Blue/Bronze","lightning"],["Brass/Gold/Red","fire"],["Silver/White","cold"],["Green","poison"]];
@@ -395,33 +396,49 @@ function applyBackground(c,prev){
   if((b.spells||[]).length)f.grants={spells:[...b.spells]};
   c.features.push(f);if(f.grants)grantSpellsTo(c,f);
   if(b.choose&&b.choose.skills)qPush(()=>raceSkillsPrompt(b.choose.skills.count,b.choose.skills.from));
-  if(c.edition==="2024"){
-    qPush(()=>bgAsiPrompt(b.name));
-    qPush(()=>bgFeatPrompt(b.name));}
+  if(c.edition==="2024"){ /* 2024: the background gives the ability increases and an origin feat */
+    qPush(()=>bgAsiPrompt(b.name,b.ed==="2024"&&(b.abl||[]).length===3?b.abl:null));
+    qPush(()=>originFeatPrompt(b.name+" — origin feat","O",b.ed==="2024"?b.feat:""));}
   return 1;}
-function bgAsiPrompt(bg){
+/* 2024 background ability scores: +2 and +1, or +1 to all three, among the background's three abilities.
+   A background without that list (an older or typed one) lets you choose any abilities. */
+function bgAsiPrompt(bg,abl){const from=abl||ABILITIES;
   openModal(`<h2>${esc(bg)} — ability scores (2024) ${XBTN}</h2>
-   <p class="dim">2024 backgrounds grant +2/+1 (or +1/+1/+1) to the background's abilities. Pick yours.</p>
+   <p class="dim">${abl?"This background raises "+abl.map(a=>ABL_NAMES[a]).join(", ")+": +2 to one and +1 to another, or +1 to all three."
+     :"This background has no 2024 ability list: +2 to one ability and +1 to another, or +1 to three (as your DM allows)."}</p>
    <div class="grid2">
-    <div><label>+2 (or first +1)</label><select id="bga1">${ABILITIES.map(a=>`<option value="${a}">${ABL_NAMES[a]}</option>`).join("")}</select></div>
-    <div><label>+1</label><select id="bga2">${ABILITIES.map(a=>`<option value="${a}" ${a==="con"?"selected":""}>${ABL_NAMES[a]}</option>`).join("")}</select></div></div>
-   <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin-top:8px"><input type="checkbox" id="bgaMode"> +1/+1/+1 instead (third: <select id="bga3" style="width:auto">${ABILITIES.map(a=>`<option value="${a}" ${a==="wis"?"selected":""}>${a.toUpperCase()}</option>`).join("")}</select>)</label>
+    <div><label>+2</label><select id="bga1">${from.map(a=>`<option value="${a}">${ABL_NAMES[a]}</option>`).join("")}</select></div>
+    <div><label>+1</label><select id="bga2">${from.map((a,i)=>`<option value="${a}" ${i===1?"selected":""}>${ABL_NAMES[a]}</option>`).join("")}</select></div></div>
+   <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin-top:8px"><input type="checkbox" id="bgaMode"> ${abl?"+1 to each of "+abl.map(a=>a.toUpperCase()).join(", ")+" instead"
+     :`+1/+1/+1 instead (third: <select id="bga3" style="width:auto">${from.map(a=>`<option value="${a}" ${a==="wis"?"selected":""}>${a.toUpperCase()}</option>`).join("")}</select>)`}</label>
    <div class="spacer"></div><div class="row">
-   <button class="btn" onclick="bgAsiApply()">Apply</button>
+   <button class="btn" onclick="bgAsiApply(${abl?`'${abl.join(",")}'`:"''"})">Apply</button>
    <button class="btn ghost" onclick="qNext()">Skip</button></div>`);}
-function bgAsiApply(){const c=cur();
+function bgAsiApply(abl){const c=cur();const L=abl?String(abl).split(",").filter(a=>ABILITIES.includes(a)):null;
   const three=$("#bgaMode").checked;
-  const a1=$("#bga1").value,a2=$("#bga2").value,a3=$("#bga3").value;
-  const fx=three?[{t:"abl."+a1,v:1},{t:"abl."+a2,v:1},{t:"abl."+a3,v:1}]:[{t:"abl."+a1,v:2},{t:"abl."+a2,v:1}];
-  c.features.push({name:"Ability Scores (Background)",source:"background",kind:"passive",
+  const a1=$("#bga1").value,a2=$("#bga2").value,a3=L?null:$("#bga3").value;
+  const picks=three?(L||[a1,a2,a3]):[a1,a2];
+  if(picks.some(a=>!ABILITIES.includes(a)||(L&&!L.includes(a)))||new Set(picks).size<picks.length){toast("Pick different abilities");return;}
+  const fx=three?picks.map(a=>({t:"abl."+a,v:1})):[{t:"abl."+a1,v:2},{t:"abl."+a2,v:1}];
+  c.features=c.features.filter(f=>!(f.source==="background"&&f.name==="Ability Scores (Background)"));
+  c.features.push({id:uid(),name:"Ability Scores (Background)",source:"background",kind:"passive",
     desc:"2024 background ability increase — applied automatically.",effects:fx});
   touch();toast("💪 Background scores applied");qNext();}
-function bgFeatPrompt(bg){
-  openModal(`<h2>${esc(bg)} — origin feat (2024) ${XBTN}</h2>
-   <p class="dim">2024 backgrounds grant an origin feat (Alert, Crafter, Healer, Lucky, Magic Initiate, Musician, Savage Attacker, Skilled, Tavern Brawler, Tough…).</p>
-   <div class="row">
-    <button class="btn" onclick="featPicker()">🏅 Pick a feat</button>
-    <button class="btn ghost" onclick="qNext()">Skip</button></div>`);}
+/* A feat that an origin grants: the 2024 background's own feat (feat = "Magic Initiate (Cleric)"), or one to
+   choose (cat "O" = origin feats only). Taking it, or skipping, moves the queue on. */
+function originFeatPrompt(title,cat,feat){
+  const base=String(feat||"").replace(/\s*\(.*\)$/,""),f=base?featByName(base,"2024"):null;
+  openModal(`<h2>${esc(title)} ${XBTN}</h2>
+   ${f?`<p>This background gives you <b>${esc(feat)}</b>.</p>
+     <button class="btn" style="width:100%" onclick="takeOriginFeat('${jstr(originId(f))}','${jstr(feat)}')">🏅 Take ${esc(feat)}</button>
+     <button class="btn ghost small" style="width:100%;margin-top:6px" onclick="featPicker('O')">Pick a different origin feat (if your DM allows it)</button>`
+    :`<p class="dim">${cat==="O"?"You gain an origin feat of your choice.":"You gain a feat of your choice."}</p>
+     <button class="btn" style="width:100%" onclick="featPicker('${cat||""}')">🏅 Pick a feat</button>`}
+   <button class="btn ghost" style="width:100%;margin-top:6px" onclick="qNext()">Skip</button>`);}
+/* the background's feat; what is in brackets ("Cleric") is noted on it */
+function takeOriginFeat(ref,label){const f=featByRef(ref);if(!f)return;
+  const m=/\(([^)]+)\)$/.exec(label||"");
+  if(f.choose)featChoices(f);else applyFeat(f,m?{note:m[1]+" spell list"}:{});}
 /* concentration can differ by edition (Divine Favor and Magic Weapon dropped it in 2024): conc24 overrides on 2024 sheets */
 function buffConc(c,b){return !!b&&(c&&c.edition==="2024"&&b.conc24!==undefined?!!b.conc24:!!b.conc);}
 function cantripsKnown(cls,lv){

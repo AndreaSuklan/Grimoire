@@ -99,7 +99,9 @@ const CURATED={
   "Healing Hands":{uses:1,recharge:"long",kind:"action"},
   "Stone's Endurance":{uses:1,recharge:"short",kind:"reaction"},
   "Stone's Endurance|2024":{uses:"prof",recharge:"long",kind:"reaction"},
-  "Large Form|2024":{uses:1,recharge:"long",kind:"bonus"}},
+  "Large Form|2024":{uses:1,recharge:"long",kind:"bonus"},
+  "Versatile|2024":{feat:"O"},   /* 2024 Human: an origin feat */
+  "Feat|2014":{feat:"any"}},     /* Variant Human, Custom Lineage: a feat */
  race:{ /* whole-race extras, by "name|book" */
   "Dragonborn|PHB":{choose:{dragon:true}}},
  feat:{
@@ -271,7 +273,7 @@ fs.writeFileSync(path.join(__dirname,"..","data","origins.js"),`/* Grimoire data
    reprints it), id = "name|book". m = a short mechanics note written by the script (never book text).
    Races: size (or [sizes] to choose), speed, asi {abl:n} (2014 only), skills [keys], choose {abl:{from,count,amount},
    lineage, skills:{from,count}, resist:[types], dragon}, u = 5etools page name, traits [{name, desc?, m?, fx?, spells?,
-   uses?, recharge?, kind?}]. Backgrounds: skills, choose {skills}, tools, langs, feature (2014), abl + feat (2024),
+   uses?, recharge?, kind?, feat? ("O" origin / "any": the trait grants a feat)}]. Backgrounds: skills, choose {skills}, tools, langs, feature (2014), abl + feat (2024),
    spells. Feats: cat (O origin, G general, FS fighting style, EB epic boon, D dragonmark…), pre (prerequisites),
    rep (repeatable), fx, choose {abl:[...], skills:n, from:[...], resilient}, max (ability cap it allows), spells,
    uses/recharge, inv (Eldritch Invocations it grants). */
