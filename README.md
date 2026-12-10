@@ -56,6 +56,14 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v35 — your data is safer
+
+- **Damaged saves are never overwritten.** If the stored data can't be read, Grimoire doesn't load it and doesn't save over it. A dialog lets you download it, go back to the last good copy (taken every time the app starts), or start fresh with the damaged data kept aside.
+- **Two windows no longer overwrite each other.** If the installed app and a browser tab are both open, each one picks up the other's changes instead of erasing them.
+- **💾 Back up everything / 📥 Restore backup** (⚙️ → Your data): one file with every character, your homebrew races, feats and subclass packs, and settings. Restoring can add to what's on the device or replace it. A backup file also works with 📥 Import character.
+- **🗑️ Delete all app data** (⚙️ → Your data): removes characters, settings, the downloaded SRD library and the offline copy, ready for uninstalling.
+- **Safer imports.** Formulas are now read by a small calculator that only understands numbers, the named values and `min`/`max`, so a shared file can't run code. Imported colours, weapon masteries, buff icons and hit dice are checked too.
+
 ### New in v1.13 — Damaging features as attacks, and a Healing section
 - **Ability attacks**: on Main → Attacks the type can now be **Ability (feature)**, for features that deal damage (Holy Breath, Breath Weapon). Open the feature on the Features tab and press **⚔️ Set up attack**: the editor is filled in from the feature's text (save, DC ability, dice, damage type, half on save, scaling levels, area) for you to check. It can be an attack roll, a saving throw or an automatic hit. The save DC is 8 + the ability you pick + proficiency (if Proficient is ticked).
 - **One more die at character levels**: e.g. `5, 11, 17` turns 1d10 into 2d10, 3d10 and 4d10. The extra die is the same size as the row's own dice, so 2d6 becomes 3d6.

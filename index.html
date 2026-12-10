@@ -941,20 +941,178 @@ let hiddenOpen=false; /* 🙈 Hidden features section on the Features tab */
 let defsOpen=false; /* Resistances & Immunities toggle on Main */
 let detOpen=false; /* Details & flavour toggle on Main */
 let _saveFailed=false;
+/* Storage safety. _lastRaw is the exact text this window last read from or wrote to localStorage.
+   - If the stored text can't be read (damaged), saving is locked so it is never overwritten; the player
+     chooses what to do in a recovery dialog (download it, go back to the last good copy, or start fresh).
+   - If another window (a browser tab next to the installed app) saved in the meantime, this window adopts
+     that newer data instead of overwriting it. Every change is saved at once, so nothing else is pending. */
+const PREV_KEY="grimoire_v1_prev",DAMAGED_KEY="grimoire_v1_damaged";
+/* all localStorage access goes through here, so the self-tests can swap in a fake */
+let store={get:k=>localStorage.getItem(k),set:(k,v)=>localStorage.setItem(k,v),del:k=>localStorage.removeItem(k),keys:()=>Object.keys(localStorage)};
+let _lastRaw,_storeLocked=null,_lockWarned=false;
 function save(){
-  try{localStorage.setItem(STORE_KEY,JSON.stringify(db));_saveFailed=false;}
+  if(_storeLocked){if(!_lockWarned){_lockWarned=true;
+      try{toast("⚠️ Not saved: "+(_storeLocked==="deleted"?"Grimoire's data was deleted in another window. Reload the app.":"your saved data couldn't be read. Choose what to do in the recovery dialog."),8000);}catch(_){}}
+    return;}
+  try{
+    const now=store.get(STORE_KEY);
+    if(_lastRaw!==undefined&&now!==null&&now!==_lastRaw){adoptStored(now,true);return;}
+    const json=JSON.stringify(db);
+    store.set(STORE_KEY,json);_lastRaw=json;_saveFailed=false;}
   catch(e){ /* quota exceeded / private mode: characters are the player's session — never fail silently */
     console.error("save failed",e);
     if(!_saveFailed){_saveFailed=true;
-      try{toast("⚠️ Could not save — device storage is full or blocked.<div class=\"dim\">Export your character (⋮ → Export JSON) before closing the app.</div>",9000);}catch(_){}}}}
-function load(){try{const d=JSON.parse(localStorage.getItem(STORE_KEY));if(d&&d.characters)db=d;}catch(e){}
-  if(!db.customSubs)db.customSubs=[];
-  if(!db.customRaces)db.customRaces=[];
-  if(!db.customFeats)db.customFeats=[];
-  if(!db.rollLog)db.rollLog=[];
-  if(db.refSite!=="ddb")db.refSite="5etools";
-  db.characters.forEach(migrate);}
+      try{toast("⚠️ Could not save — device storage is full or blocked.<div class=\"dim\">Back up your data (⚙️ → Back up everything) before closing the app.</div>",9000);}catch(_){}}}}
+/* parse stored text into a db object, or null when it isn't one */
+function parseStore(raw){try{const d=JSON.parse(raw);return d&&typeof d==="object"&&Array.isArray(d.characters)?d:null;}catch(e){return null;}}
+/* fill in app-wide fields and upgrade every character; a character that can't be upgraded is set aside, never dropped */
+function normalizeDb(d){
+  d.customSubs=_arr(d.customSubs,[]).map(sanitizePack).filter(Boolean);
+  d.customRaces=_arr(d.customRaces,[]).map(sanitizeRace).filter(Boolean);
+  d.customFeats=_arr(d.customFeats,[]).map(sanitizeFeat).filter(Boolean);
+  d.rollLog=_arr(d.rollLog,[]);
+  if(d.refSite!=="ddb")d.refSite="5etools";
+  d.broken=_arr(d.broken,[]);
+  const ok=[];
+  d.characters.forEach(c=>{try{if(!c||typeof c!=="object")throw new Error("not a character");migrate(c);ok.push(c);}
+    catch(e){console.error("character could not be read",e);d.broken.push(c);}});
+  d.characters=ok;
+  if(!d.broken.length)delete d.broken;
+  return d;}
+function load(){
+  db={characters:[],currentId:null};
+  let raw=null;try{raw=store.get(STORE_KEY);}catch(e){}
+  if(raw!==null){
+    const d=parseStore(raw);
+    if(d){db=d;_lastRaw=raw;try{if(store.get(PREV_KEY)!==raw)store.set(PREV_KEY,raw);}catch(e){} /* last good copy */}
+    else _storeLocked="unreadable";}
+  normalizeDb(db);}
+/* after start-up: say what load() couldn't do */
+function loadNotices(){
+  if(_storeLocked==="unreadable")recoveryModal();
+  else if(db.broken)toast("⚠️ "+db.broken.length+" character(s) couldn't be read and were set aside. They are kept in ⚙️ → Back up everything.",9000);}
+/* Another window saved newer data: take it (and say so) instead of overwriting it. */
+function adoptStored(raw,fromSave){
+  const d=parseStore(raw);if(!d)return false;
+  const open=db.currentId;
+  db=normalizeDb(d);_lastRaw=raw;db.currentId=open&&db.characters.some(c=>c.id===open)?open:null;
+  try{closeModal();}catch(_){}
+  try{if(db.currentId)renderTab();else showList();}catch(_){}
+  toast(fromSave?"🔄 Grimoire was changed in another window, so that newer data is loaded. Your last change wasn't saved: please redo it."
+    :"🔄 Updated with changes made in another Grimoire window.",7000);
+  return true;}
+window.addEventListener("storage",e=>{
+  if(e.storageArea&&e.storageArea!==window.localStorage)return;
+  if(e.key===null){_storeLocked="deleted";return;} /* "Delete all app data" in another window */
+  if(e.key!==STORE_KEY||_storeLocked)return;
+  if(e.newValue===null){_storeLocked="deleted";return;}
+  if(e.newValue!==_lastRaw)adoptStored(e.newValue,false);});
+/* The stored data couldn't be read. Nothing has been overwritten; the player picks a way out. */
+function recoveryModal(){
+  let prev=null;try{prev=store.get(PREV_KEY);}catch(e){}
+  const pd=prev&&parseStore(prev);
+  openModal(`<h2>⚠️ Saved data couldn't be read</h2>
+   <p>Grimoire found saved data on this device but it is damaged, so it was <b>not</b> loaded and nothing has been overwritten.</p>
+   <button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="downloadText(store.get(STORE_KEY)||'','grimoire-damaged-data.json')">📤 Download the damaged data</button>
+   ${pd?`<button class="btn" style="width:100%;margin-bottom:8px" onclick="recoverFrom('prev')">↩ Use the last good copy (${pd.characters.length} character${pd.characters.length===1?"":"s"})</button>`:""}
+   <button class="btn danger" style="width:100%;margin-bottom:8px" onclick="recoverFrom('fresh')">Start fresh (the damaged data is kept aside)</button>
+   <p class="dim">You can also restore a backup file afterwards (⚙️ → Restore backup).</p>`);}
+function recoverFrom(how){
+  let raw=null;try{raw=store.get(STORE_KEY);}catch(e){}
+  try{if(raw!==null)store.set(DAMAGED_KEY,raw);}catch(e){toast("⚠️ Couldn't keep a copy of the damaged data. Download it first.");return;}
+  const pd=how==="prev"?parseStore(store.get(PREV_KEY)):null;
+  db=normalizeDb(pd||{characters:[],currentId:null});db.currentId=null;
+  _storeLocked=null;_lockWarned=false;_lastRaw=undefined;
+  save();closeModal();showList();
+  toast(pd?"↩ Last good copy restored":"Started fresh. The damaged data is kept aside on this device.");}
+/* ---- homebrew shapes (stored app-wide, also restored from backups): anything else is dropped ---- */
+const _str=(v,d="")=>typeof v==="string"?v:d;
+const _uses=v=>typeof v==="number"&&Number.isFinite(v)?Math.max(0,Math.floor(v)):typeof v==="string"&&v.trim()?v.trim().slice(0,120):0;
+function _fxList(v){return _arr(v,[]).filter(e=>e&&typeof e==="object"&&typeof e.t==="string"&&e.t.length<40).map(e=>{fxSanitize(e);return e;});}
+function sanitizePack(p){
+  if(!p||typeof p!=="object"||typeof p.name!=="string"||!p.name.trim()||typeof p.class!=="string"||!Array.isArray(p.features))return null;
+  const features=p.features.filter(f=>f&&typeof f==="object").map(f=>({name:_str(f.name,"Feature")||"Feature",desc:_str(f.desc),
+    levels:(Array.isArray(f.levels)?f.levels:[f.level||1]).map(Number).filter(x=>Number.isInteger(x)&&x>=1&&x<=20),
+    uses:_uses(f.uses),recharge:f.recharge==="short"?"short":"long"})).filter(f=>f.levels.length);
+  if(!features.length)return null;
+  return {edition:["2014","2024","any"].includes(p.edition)?p.edition:"any",class:p.class,name:p.name.trim(),features};}
+function sanitizeRace(r){
+  if(!r||typeof r!=="object"||typeof r.name!=="string"||!r.name.trim())return null;
+  const asi={};const a=_obj(r.asi,{});ABILITIES.forEach(k=>{const v=Math.floor(+a[k]||0);if(v>=1&&v<=3)asi[k]=v;});
+  return {name:r.name.trim(),size:["Tiny","Small","Medium","Large","Huge"].includes(r.size)?r.size:"Medium",
+    speed:Math.max(0,Math.min(120,Math.floor(+r.speed||30))),asi,
+    traits:_arr(r.traits,[]).filter(t=>t&&typeof t.name==="string"&&t.name.trim()).map(t=>{const o={name:t.name.trim(),desc:_str(t.desc)};
+      const fx=_fxList(t.fx);if(fx.length)o.fx=fx;return o;})};}
+function sanitizeFeat(f){
+  if(!f||typeof f!=="object"||typeof f.name!=="string"||!f.name.trim())return null;
+  return {name:f.name.trim(),ed:"any",custom:true,uses:_uses(f.uses),recharge:f.recharge==="short"?"short":"long",fx:_fxList(f.fx),desc:_str(f.desc)};}
+/* ---- 💾 back up everything / restore / delete all app data ---- */
+function exportAll(){
+  const data={characters:db.characters,customSubs:db.customSubs,customRaces:db.customRaces,customFeats:db.customFeats,refSite:db.refSite};
+  if(db.broken&&db.broken.length)data.broken=db.broken;
+  const d=new Date(),day=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  downloadText(JSON.stringify({grimoireBackup:1,exported:d.toISOString(),data},null,1),"grimoire-backup-"+day+".json");
+  toast("💾 Backup downloaded: "+db.characters.length+" character"+(db.characters.length===1?"":"s")+" and your homebrew");}
+const isBackup=o=>!!(o&&typeof o==="object"&&o.grimoireBackup&&o.data&&Array.isArray(o.data.characters));
+let _pendingRestore=null;
+function restoreBackupModal(o){
+  _pendingRestore=o.data;const d=o.data,n=d.characters.length;
+  const hb=[_arr(d.customSubs,[]).length&&_arr(d.customSubs,[]).length+" subclass pack(s)",_arr(d.customRaces,[]).length&&_arr(d.customRaces,[]).length+" race(s)",
+    _arr(d.customFeats,[]).length&&_arr(d.customFeats,[]).length+" feat(s)"].filter(Boolean).join(", ");
+  openModal(`<h2>📥 Restore backup ${XBTN}</h2>
+   <p>This backup${o.exported?" from "+esc(String(o.exported).slice(0,10)):""} has <b>${n} character${n===1?"":"s"}</b>${hb?" and homebrew: "+esc(hb):""}.</p>
+   <button class="btn" style="width:100%;margin-bottom:8px" onclick="applyRestore(false)">➕ Add to what's on this device</button>
+   <p class="dim" style="margin-top:0">Keeps everything you have. Characters already here are added again as copies; homebrew with the same name is skipped.</p>
+   <button class="btn danger" style="width:100%;margin-bottom:8px" onclick="applyRestore(true)">♻️ Replace everything on this device</button>
+   <p class="dim" style="margin-top:0">Your current ${db.characters.length} character(s) and homebrew are replaced. Back them up first if unsure.</p>
+   <button class="btn ghost small" onclick="exportAll()">💾 Back up current data first</button>`);}
+function applyRestore(replace){
+  const d=_pendingRestore;if(!d)return;
+  const inc=normalizeDb(JSON.parse(JSON.stringify({characters:d.characters,customSubs:d.customSubs,customRaces:d.customRaces,customFeats:d.customFeats,refSite:d.refSite,broken:d.broken,currentId:null})));
+  if(replace){
+    if(!confirm("Replace all characters and homebrew on this device with the backup?"))return;
+    db=inc;db.currentId=null;}
+  else{
+    inc.characters.forEach(c=>{if(db.characters.some(x=>x.id===c.id)){c.id=uid();c.name+=" (restored)";}db.characters.push(c);});
+    inc.customSubs.forEach(p=>{if(!db.customSubs.some(x=>x.class===p.class&&normSub(x.name)===normSub(p.name)&&x.edition===p.edition))db.customSubs.push(p);});
+    inc.customRaces.forEach(r=>{if(!db.customRaces.some(x=>x.name===r.name))db.customRaces.push(r);});
+    inc.customFeats.forEach(f=>{if(!db.customFeats.some(x=>x.name===f.name))db.customFeats.push(f);});
+    if(inc.broken)db.broken=[...(db.broken||[]),...inc.broken];}
+  _pendingRestore=null;save();closeModal();showList();
+  toast("📥 Backup restored: "+inc.characters.length+" character"+(inc.characters.length===1?"":"s"));}
+function pickBackupFile(){
+  const inp=document.createElement("input");inp.type="file";inp.accept=".json,application/json";
+  inp.onchange=()=>{const f=inp.files[0];if(!f)return;const rd=new FileReader();
+    rd.onload=()=>{let o=null;try{o=JSON.parse(rd.result);}catch(e){}
+      if(isBackup(o))restoreBackupModal(o);else toast("⚠️ That isn't a Grimoire backup file (for one character, use 📥 Import character).");};
+    rd.readAsText(f);};
+  inp.click();}
+function deleteAllDataModal(){
+  openModal(`<h2>🗑️ Delete all app data ${XBTN}</h2>
+   <p>Removes everything Grimoire stored on this device: <b>all ${db.characters.length} character(s)</b>, homebrew, settings, the downloaded SRD library and the offline copy of the app. Do this before uninstalling.</p>
+   <button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="exportAll()">💾 Back up everything first</button>
+   <label>Type DELETE to confirm</label><input id="delAllTxt" autocomplete="off">
+   <div class="spacer"></div><button class="btn danger" style="width:100%" onclick="deleteAllData()">Delete everything</button>`);}
+async function deleteAllData(){
+  if((($("#delAllTxt")||{}).value||"").trim().toUpperCase()!=="DELETE"){toast("Type DELETE to confirm");return;}
+  _storeLocked="deleted";_lockWarned=true; /* nothing may be written back after this */
+  const done=[];
+  try{store.keys().filter(k=>k.startsWith("grimoire")).forEach(k=>store.del(k));done.push("characters & settings");}catch(e){}
+  try{if(typeof indexedDB!=="undefined")await new Promise(res=>{const rq=indexedDB.deleteDatabase("grimoire_srd");rq.onsuccess=rq.onerror=rq.onblocked=()=>res();});
+    SRD.spells2014=SRD.spells2024=SRD.items=SRD.classes=null;done.push("SRD library");}catch(e){}
+  try{if(typeof caches!=="undefined"){const ks=await caches.keys();await Promise.all(ks.filter(k=>k.startsWith("grimoire")).map(k=>caches.delete(k)));done.push("offline copy");}}catch(e){}
+  try{if(navigator.serviceWorker){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.unregister()));}}catch(e){}
+  db={characters:[],currentId:null};
+  openModal(`<h2>All Grimoire data deleted</h2><p>Removed: ${esc(done.join(", "))}.</p>
+   <p>You can uninstall the app now. Opening it again starts Grimoire empty.</p>
+   <button class="btn" style="width:100%" onclick="location.reload()">Start again</button>`);}
+function downloadText(text,name){
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));
+  a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
 const SCHEMA_VERSION=2;
+const HIT_DIE_SIZES=["d4","d6","d8","d10","d12"];
+/* An icon is a short emoji: anything longer or carrying markup falls back to the default */
+const safeIcon=v=>typeof v==="string"&&v.length&&v.length<=8&&!/[<>&"'\\`]/.test(v)?v:"🔆";
 const _arr=(v,d)=>Array.isArray(v)?v:d;
 const _obj=(v,d)=>(v&&typeof v==="object"&&!Array.isArray(v))?v:d;
 function migrate(c){ /* upgrade older saves in place — must survive partial, old or hand-edited JSON */
@@ -980,7 +1138,7 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   c.hp.current=Number.isFinite(+c.hp.current)?+c.hp.current:c.hp.max;
   c.hp.temp=Math.max(0,+c.hp.temp||0);
   c.hitDice=_obj(c.hitDice,{});
-  c.hitDice.die=c.hitDice.die||"d8";
+  if(!HIT_DIE_SIZES.includes(c.hitDice.die))c.hitDice.die="d8"; /* an odd value would roll NaN hit points */
   c.hitDice.total=Math.max(1,+c.hitDice.total||1);
   c.hitDice.used=Math.max(0,Math.min(c.hitDice.total,+c.hitDice.used||0));
   c.deathSaves=_obj(c.deathSaves,{});
@@ -1024,6 +1182,7 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   c.activeBuffs=_arr(c.activeBuffs,[]);
   c.customBuffs=_arr(c.customBuffs,[]).filter(b=>b&&b.name);
   c.customBuffs.forEach(b=>{b.fx=Array.isArray(b.fx)?b.fx:[];
+    b.ic=safeIcon(b.ic);
     if(b.dmgDice!==undefined){const d=String(b.dmgDice||"").replace(/\s+/g,""); /* old "Weapon damage dice" field → an ordinary dice effect */
       if(isDiceVal(d))b.fx.push({t:"dmg.all",v:d});delete b.dmgDice;}
     b.fx.forEach(fxSanitize);});
@@ -1043,7 +1202,7 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
     p.attacks=_arr(p.attacks,[]).filter(a=>a&&a.name);});
   c.plan=_obj(c.plan,{});
   c.encVariant=!!c.encVariant;
-  c.color=c.color||AVATAR_COLORS[0];
+  if(!(typeof c.color==="string"&&/^#[0-9a-f]{3,8}$/i.test(c.color)))c.color=AVATAR_COLORS[0]; /* it goes into a style attribute */
   c.updated=+c.updated||Date.now();
   /* per-entry upgrades */
   c.features.forEach(f=>{
@@ -1061,6 +1220,7 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   c.attacks.forEach(a=>{
     if(!a.dmgParts){a.dmgParts=a.damage?[{d:a.damage,t:a.type||""}]:[];delete a.damage;delete a.type;}
     if(!["melee","ranged","spell","ability"].includes(a.kind))a.kind="melee";
+    if(a.mastery!==undefined&&!Object.prototype.hasOwnProperty.call(MASTERIES,a.mastery))delete a.mastery;
     if(!resolvesLikeSpell(a)||!ABILITIES.includes(a.save))delete a.save;
     sanitizeSpellAtk(a);});
   c.heals.forEach(sanitizeHeal);
@@ -1069,7 +1229,8 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   inv.items.forEach(it=>{
     if(!it.id){const oldKey=it.name;it.id=uid();
       c.attacks.forEach(a=>{if(a.itemId===oldKey)a.itemId=it.id;});}
-    enrichItem(it,false);});
+    enrichItem(it,false);
+    if(it.weapon&&it.weapon.mastery!==undefined&&!Object.prototype.hasOwnProperty.call(MASTERIES,it.weapon.mastery))delete it.weapon.mastery;});
   c.schema=SCHEMA_VERSION;
   return c;}
 /* Spell-attack fields only live on spell attacks, and only in a shape the math understands — a bad value is
@@ -1141,17 +1302,52 @@ function touch(){const c=cur();if(c)c.updated=Date.now();save();}
 /* ================== EFFECTS ENGINE ================== */
 function evalFormula(c,v,raw){ /* number | formula with prof, level, str…cha (modifiers) */
   if(v==null||v==="")return 0;
-  if(typeof v==="number")return Math.floor(v);
-  let e=String(v).toLowerCase();
+  if(typeof v==="number")return Number.isFinite(v)?Math.floor(v):0;
   const gm=raw?(a=>mod(c.abilities[a])):(a=>amod(c,a));
   const vars={prof:profBonus(c),pb:profBonus(c),level:totalLevel(c),lv:totalLevel(c),
     str:gm("str"),dex:gm("dex"),con:gm("con"),int:gm("int"),wis:gm("wis"),cha:gm("cha")};
   /* class levels by name (barbarian, fighter…): 0 for classes you don't have, so multiclass formulas stay right */
   CLASSES.forEach(k=>{if(k!=="Other")vars[k.toLowerCase()]=0;});
   (c.classes||[]).forEach(k=>{const n=String(k.name||"").toLowerCase();if(CLASSES.some(x=>x.toLowerCase()===n))vars[n]+=(+k.level||0);});
-  e=e.replace(/[a-z]+/g,w=>w in vars?vars[w]:((w==="min"||w==="max")?"Math."+w:w));
-  if(/[a-z_]/i.test(e.replace(/Math\.(min|max)/g,"")))return 0;
-  try{return Math.floor(+Function('"use strict";return ('+e+')')()||0);}catch(err){return 0;}}
+  const r=calcFormula(String(v),vars);
+  return Number.isFinite(r)?Math.floor(r):0;}
+/* A tiny arithmetic parser for formulas typed by players or carried by imported files. It knows numbers, the
+   named values in `vars`, min()/max(), + - * / %, comparisons, && || !, and a ? b : c — nothing else, so a
+   formula can never run code (the old Function() version could be tricked with letter-free JavaScript).
+   Anything it doesn't understand (unknown names, stray symbols) gives NaN, which callers turn into 0. */
+function calcFormula(src,vars){
+  const toks=[],re=/\s*(\d+(?:\.\d+)?|[a-z_]+|>=|<=|===|!==|==|!=|&&|\|\||[-+*\/%()<>?:!,])/giy;
+  let m,pos=0;src=String(src).toLowerCase();
+  while(pos<src.length){re.lastIndex=pos;m=re.exec(src);
+    if(!m){if(/^\s*$/.test(src.slice(pos)))break;return NaN;}
+    toks.push(m[1]);pos=re.lastIndex;}
+  if(!toks.length||toks.length>200)return NaN;
+  let i=0;const peek=()=>toks[i],next=()=>toks[i++];
+  const fail=()=>{throw new Error("formula");};
+  const expect=t=>{if(next()!==t)fail();};
+  const num=x=>typeof x==="boolean"?+x:x;
+  function ternary(){const c=or();if(peek()==="?"){next();const a=ternary();expect(":");const b=ternary();return c?a:b;}return c;}
+  function or(){let a=and();while(peek()==="||"){next();const b=and();a=a||b;}return a;}
+  function and(){let a=cmp();while(peek()==="&&"){next();const b=cmp();a=a&&b;}return a;}
+  function cmp(){let a=add();
+    while(["<",">","<=",">=","==","===","!=","!=="].includes(peek())){const o=next(),b=num(add());a=num(a);
+      a=o==="<"?a<b:o===">"?a>b:o==="<="?a<=b:o===">="?a>=b:(o==="=="||o==="===")?a===b:a!==b;}
+    return a;}
+  function add(){let a=mul();while(peek()==="+"||peek()==="-"){const o=next(),b=num(mul());a=o==="+"?num(a)+b:num(a)-b;}return a;}
+  function mul(){let a=unary();while(["*","/","%"].includes(peek())){const o=next(),b=num(unary());a=num(a);a=o==="*"?a*b:o==="/"?a/b:a%b;}return a;}
+  function unary(){const t=peek();
+    if(t==="-"){next();return -num(unary());}
+    if(t==="+"){next();return +num(unary());}
+    if(t==="!"){next();return !num(unary());}
+    return atom();}
+  function atom(){const t=next();if(t===undefined)fail();
+    if(/^\d/.test(t))return +t;
+    if(t==="("){const v=ternary();expect(")");return v;}
+    if(t==="min"||t==="max"){expect("(");const args=[num(ternary())];while(peek()===","){next();args.push(num(ternary()));}expect(")");
+      return t==="min"?Math.min(...args):Math.max(...args);}
+    if(/^[a-z_]+$/.test(t)&&Object.prototype.hasOwnProperty.call(vars,t))return vars[t];
+    fail();}
+  try{const v=ternary();if(i!==toks.length)return NaN;return num(v);}catch(e){return NaN;}}
 function itemActive(it){return it.equipped&&!(it.needsAttune&&!it.attuned);}
 function activeEffects(c){
   const out=[];
@@ -1233,7 +1429,7 @@ function toggleBuff(name,opts){const c=cur();opts=opts||{};
         rageNote=" · "+(rf.usesLeft??mx)+"/"+mx+" rages left";}}
     c.activeBuffs.push(name);
     if(buffConc(c,b))setConcentration(name);
-    toast((b&&b.ic||"🔆")+" "+esc(name)+" active"+(opts.target?" on "+esc(scopeLabel(c,opts.target)):"")+(b&&b.note?" — "+esc(b.note):"")+rageNote);
+    toast(esc(b&&b.ic||"🔆")+" "+esc(name)+" active"+(opts.target?" on "+esc(scopeLabel(c,opts.target)):"")+(b&&b.note?" — "+esc(b.note):"")+rageNote);
     if(name==="Rage"&&hasWildSurge(c)){c.wildSurge=null;touch();renderTab();surgeChoice("rage");return;}}
   touch();renderTab();}
 /* A buff whose bonuses say "ask when switched on" needs a target before it can be active. */
@@ -1648,7 +1844,7 @@ function explainAttack(i,lvl,cast){const c=cur();const a=c.attacks[i];if(!a)retu
    ${out?`<p><b>${isSaveAtk(a)?ABL_NAMES[a.save]+" save":"Effect"}:</b> ${esc(out)}</p>`:""}
    ${ws&&ws.n===4?`<p class="dim">🗡️ Wild Surge — infused weapon: if this is the weapon you infused, its damage type is force until the rage ends.</p>`:""}
    ${rageNoStr?`<p class="dim">😡 Rage adds no damage here: it only applies to attacks made with Strength.</p>`:""}
-   ${a.mastery?`<p><b>⚔️ ${a.mastery} (mastery).</b> ${esc(MASTERIES[a.mastery]||"")}</p>`:""}
+   ${a.mastery?`<p><b>⚔️ ${esc(a.mastery)} (mastery).</b> ${esc(MASTERIES[a.mastery]||"")}</p>`:""}
    ${isSaveAtk(a)?`<p class="dim">Each target makes a ${ABL_NAMES[a.save]} saving throw against your DC — there is no attack roll.</p>`:""}
    ${isAutoAtk(a)?`<p class="dim">No attack roll and no save: it hits automatically.</p>`:""}
    ${plan.rays>1&&!isAutoAtk(a)&&!isSaveAtk(a)?`<p class="dim">${plan.rays} separate attacks — roll to hit once for each; the damage roll rolls every one.</p>`:""}
@@ -1862,7 +2058,7 @@ function renderList(){
   else{
     wrap.innerHTML=db.characters.sort((a,b)=>b.updated-a.updated).map(c=>`
     <div class="charcard" onclick="openChar('${c.id}')">
-      <div class="avatar" style="background:${c.color}">${esc((c.name||"?")[0].toUpperCase())}</div>
+      <div class="avatar" style="background:${esc(c.color)}">${esc((c.name||"?")[0].toUpperCase())}</div>
       <div class="info"><div class="cnm">${esc(c.name)}</div>
       <div class="csub">${esc(c.race||"")} ${esc(classStr(c))} · Level ${totalLevel(c)} · ${c.edition==="2024"?"’24":"’14"} rules</div>
       <div class="csub">HP ${c.hp.current}/${maxHP(c)} · AC ${acVal(c)}</div></div>
@@ -1882,7 +2078,7 @@ function duplicateChar(id){const c=db.characters.find(x=>x.id===id);if(!c)return
 function printSheet(){const c=cur();if(!c)return;
   const sk=SKILLS.map(([k,n,ab])=>`<tr><td>${c.skills[k]===2?"◉◉":c.skills[k]===1?"◉":"○"}</td><td>${n} <small>(${ab.toUpperCase()})</small></td><td><b>${fmt(skillMod(c,k))}</b></td></tr>`).join("");
   const sv=ABILITIES.map(a=>`<tr><td>${c.saveProf[a]?"◉":"○"}</td><td>${ABL_NAMES[a]}</td><td><b>${fmt(saveMod(c,a))}</b></td></tr>`).join("");
-  const atts=c.attacks.map(a=>`<tr><td>${esc(a.name)}</td><td>${attackHitLabel(c,a)}</td><td>${attackDmgLabel(c,a)}</td><td>${a.mastery||""}</td></tr>`).join("");
+  const atts=c.attacks.map(a=>`<tr><td>${esc(a.name)}</td><td>${attackHitLabel(c,a)}</td><td>${attackDmgLabel(c,a)}</td><td>${esc(a.mastery||"")}</td></tr>`).join("");
   const feats=c.features.map(f=>{const mx=maxUses(c,f);return `<li><b>${esc(f.name)}</b>${mx?` (${mx} uses/${f.recharge==="short"?"SR":"LR"})`:""}${f.cls?` <small>[${esc(f.cls)}]</small>`:""}</li>`;}).join("");
   const sp=c.spellcasting.spells.slice().sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name))
     .map(s=>`<li>${s.level===0?"C":s.level} — ${esc(s.name)}${s.always?" (always)":s.prepared?" ✓":""}${s.conc?" ©":""}</li>`).join("");
@@ -2134,7 +2330,9 @@ function nwSkillApply(id){const c=db.characters.find(x=>x.id===id);
 $("#btnImportChar").onclick=()=>$("#fileImport").click();
 $("#fileImport").onchange=e=>{const f=e.target.files[0];if(!f)return;
   const rd=new FileReader();rd.onload=()=>{try{
-    const c=JSON.parse(rd.result);if(!c.name||!c.abilities)throw 0;
+    const c=JSON.parse(rd.result);
+    if(isBackup(c)){restoreBackupModal(c);return;} /* a full backup picked here works too */
+    if(!c||typeof c!=="object"||!c.name||!c.abilities)throw 0;
     c.id=uid();c.updated=Date.now();migrate(c);db.characters.push(c);save();renderList();toast("Imported "+esc(c.name));
   }catch(err){toast("Invalid character file");}};rd.readAsText(f);e.target.value="";};
 $("#btnMenu").onclick=()=>{const c=cur();if(!c){showList();return;}
@@ -2233,7 +2431,7 @@ function renderMain(){const c=cur();const pb=profBonus(c);
   <div class="card">
     <div class="section-head"><h2 style="margin:0">🔆 Active effects</h2>
       ${c.concentration?`<button class="pill on" onclick="dropConcentration()" title="tap to drop">🧠 ${esc(c.concentration)} ✕</button>`:'<span class="dim">buffs & concentration</span>'}</div>
-    <div class="cond-grid">${allBuffs(c).map(b=>`<button class="pill ${buffOn(c,b.name)?"on":""}" title="${esc(b.note||"")}" onclick="toggleBuff('${jstr(b.name)}')">${b.ic||"🔆"} ${esc(b.name)}</button>`).join("")}
+    <div class="cond-grid">${allBuffs(c).map(b=>`<button class="pill ${buffOn(c,b.name)?"on":""}" title="${esc(b.note||"")}" onclick="toggleBuff('${jstr(b.name)}')">${esc(b.ic||"🔆")} ${esc(b.name)}</button>`).join("")}
       <button class="pill" onclick="editCustomBuff(-1)">＋ Custom</button></div>
     ${(c.activeBuffs||[]).length?`<div class="dim" style="margin-top:6px">${c.activeBuffs.map(bn=>{const b=allBuffs(c).find(x=>x.name===bn);const tg=(c.buffTargets||{})[bn];return b?esc(b.name)+(tg?" → "+esc(scopeLabel(c,tg)):"")+(b.note?": "+esc(b.note):""):"";}).filter(Boolean).join(" · ")}</div>`:""}
   </div>
@@ -2299,7 +2497,7 @@ function renderMain(){const c=cur();const pb=profBonus(c);
       const hit=attackBonus(c,a);
       const am=ammoItem(c,a);
       return `<div class="li"><div class="li-head">
-        <div class="li-title" onclick="explainAttack(${i})" style="cursor:pointer">${esc(a.name)} <span class="tag">${atkKindLabel(a)}</span>${a.mastery?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="${esc(MASTERIES[a.mastery]||"")}">${a.mastery}</span>`:""}
+        <div class="li-title" onclick="explainAttack(${i})" style="cursor:pointer">${esc(a.name)} <span class="tag">${atkKindLabel(a)}</span>${a.mastery?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="${esc(MASTERIES[a.mastery]||"")}">${esc(a.mastery)}</span>`:""}
           <div class="li-sub">${attackDmgLabel(c,a)} ${spellOutcomeShort(a)?"· "+esc(spellOutcomeShort(a)):""} ${a.notes?"· "+esc(a.notes):""}${am?` · 🏹 ${+am.qty||0} ${esc(am.name)}`:""}${featUsesTxt(c,linkedFeature(c,a))?" · "+featUsesTxt(c,linkedFeature(c,a)):""}</div></div>
         <button class="btn ghost small" onclick="rollAttackHit(${i})">${isSaveAtk(a)||isAutoAtk(a)?attackHitLabel(c,a):fmt(hit)}</button>
         ${(a.dmgParts||[]).length?`<button class="btn ghost small" onclick="rollAttackDamage(${i})">DMG</button>`:""}
@@ -4256,7 +4454,7 @@ function renderFeatList(q){const c=cur();q=(q||"").toLowerCase();
     const has=c.features.some(x=>x.source==="feat"&&x.name===f.name);
     return `<div class="li"><div class="li-head" onclick="this.parentElement.classList.toggle('open')">
      <div class="li-title">${esc(f.name)}${f.ed!=="any"?` <span class="tag">${f.ed}</span>`:""}${f.custom?' <span class="tag" style="color:var(--gold);border-color:var(--gold)">custom</span>':""}</div>
-     <button class="btn small ${has?"ghost":""}" onclick="event.stopPropagation();${has?"toast('Already taken')":`takeFeat('${jstr(f.name)}','${f.ed}')`}">${has?"✓":"Add"}</button></div>
+     <button class="btn small ${has?"ghost":""}" onclick="event.stopPropagation();${has?"toast('Already taken')":`takeFeat('${jstr(f.name)}','${jstr(f.ed)}')`}">${has?"✓":"Add"}</button></div>
      <div class="li-body"><p>${esc(f.desc)}</p></div></div>`;}).join("")||'<div class="empty">No matches</div>';
   $("#featList").insertAdjacentHTML("beforeend",'<button class="btn ghost small" style="margin-top:6px" onclick="featEditor(-1)">＋ Create custom feat</button>');}
 function takeFeat(name,ed){const c=cur();
@@ -4481,6 +4679,14 @@ function openSrdManager(){const {sp14,sp24,it,cl14,cl24}=srdCounts();
    Classes & features (2014): ${cl14?"✅ "+cl14:"❌"}<br>Classes & features (2024): ${cl24?"✅ "+cl24:"❌"}<br>Items: ${it?"✅ "+it:"❌"}</p>
    <span id="srdProgress" class="dim"></span><div class="spacer"></div>
    <button class="btn" style="width:100%" onclick="syncSrd()">${sp14?"🔄 Re-download / update":"⬇️ Download now (~4 MB)"}</button>
+   <hr><h3>💾 Your data</h3>
+   <p class="dim">Characters live only on this device. A backup holds every character, your homebrew and settings.</p>
+   <div class="row">
+     <button class="btn ghost small" onclick="exportAll()">💾 Back up everything</button>
+     <button class="btn ghost small" onclick="pickBackupFile()">📥 Restore backup</button>
+     <button class="btn danger small" onclick="deleteAllDataModal()">🗑️ Delete all app data</button>
+   </div>
+   ${db.broken&&db.broken.length?`<p class="warn">⚠️ ${db.broken.length} character(s) couldn't be read and are kept aside; they are included in backups.</p>`:""}
    <hr><h3>📖 Reference links</h3>
    <p class="dim">Non-SRD spells and subclass features get a small 📖 link to look up the official text.</p>
    <select onchange="db.refSite=this.value;save();if(cur())renderTab()"><option value="5etools" ${refSite()==="5etools"?"selected":""}>5etools</option><option value="ddb" ${refSite()==="ddb"?"selected":""}>D&amp;D Beyond</option></select>
@@ -4510,12 +4716,8 @@ function importSubPack(){
       let data=JSON.parse(rd.result);if(!Array.isArray(data))data=[data];
       let n=0;
       for(const p of data){
-        if(!p||typeof p.name!=="string"||typeof p.class!=="string"||!Array.isArray(p.features))throw new Error("bad pack");
-        const pack={edition:["2014","2024","any"].includes(p.edition)?p.edition:"any",class:p.class,name:p.name,
-          features:p.features.map(f=>({name:String(f.name||"Feature"),desc:String(f.desc||""),
-            levels:(Array.isArray(f.levels)?f.levels:[f.level||1]).map(Number).filter(x=>x>=1&&x<=20),
-            uses:f.uses??0,recharge:f.recharge==="short"?"short":"long"}))};
-        if(!pack.features.length)throw new Error("no features");
+        const pack=sanitizePack(p);
+        if(!pack)throw new Error("bad pack (needs name, class and features with levels 1–20)");
         db.customSubs=db.customSubs.filter(x=>!(x.class===pack.class&&normSub(x.name)===normSub(pack.name)&&x.edition===pack.edition));
         db.customSubs.push(pack);n++;}
       save();toast("📦 "+n+" subclass pack"+(n>1?"s":"")+" imported — resync characters to apply (Features tab 🔄)");
@@ -6047,6 +6249,73 @@ function runSelfTests(){
       ok(/class="reflink"/.test(refLinkHtml("https://x.test")),"small link");eq(refLinkHtml(null),"");
     }finally{SRD.spells2014=keep;SRD.spells2024=keep24;db.refSite=keepSite;}});
 
+  /* ---- storage safety, safe formulas, import checks, backups (v35) ---- */
+  t("formulas: arithmetic, names, min/max, comparisons and ternaries still work",()=>{const c=mk(x=>{x.classes[0].level=8;x.abilities.cha=18;});
+    eq(evalFormula(c,"1+2*3"),7);eq(evalFormula(c,"level/3"),2,"floored");eq(evalFormula(c,"min(3,level)"),3);eq(evalFormula(c,"max(1,cha,2)"),4);
+    eq(evalFormula(c,"10%3"),1);eq(evalFormula(c,"-2+level"),6);eq(evalFormula(c,"(level>=5)+1"),2,"a comparison counts as 1");
+    eq(evalFormula(c,"level>=5&&cha>=4?2:1"),2);eq(evalFormula(c,"fighter"),8,"class level by name");eq(evalFormula(c,"wizard"),0);
+    eq(evalFormula(c," 2 * ( prof + 1 ) "),8,"spaces");eq(evalFormula(c,"PROF"),3,"any case");});
+  t("formulas: anything else is 0 and never runs (letter-free JavaScript included)",()=>{const c=mk();
+    window.__fxRan=0;
+    ["[]+[]","(![]+[])[+[]]","[][(![]+[])[+[]]]()","1/0","(1","1+","level level","x=1","window.__fxRan=1","`1`","1;2","constructor","__proto__"]
+      .forEach(f=>eq(evalFormula(c,f),0,f));
+    eq(window.__fxRan,0,"nothing executed");delete window.__fxRan;
+    ok(Number.isNaN(calcFormula("1+",{})),"parser says NaN");ok(Number.isNaN(calcFormula("toString",{})),"no inherited names");});
+  t("import checks: colour, mastery, hit die and buff icon can't carry markup",()=>{
+    const c=migrate({name:"Evil",abilities:{},color:'red" onmouseover="x',hitDice:{die:"banana",total:2},
+      attacks:[{name:"Sword",kind:"melee",mastery:"<img src=x onerror=alert(1)>"},{name:"Axe",kind:"melee",mastery:"Topple"}],
+      customBuffs:[{name:"B",ic:"<img src=x>",fx:[]},{name:"C",ic:"🔥",fx:[]}],
+      inventory:{items:[{name:"Longsword",cat:"Weapon",weapon:{dmg:"1d8",mastery:"<b>"}}]}});
+    eq(c.color,AVATAR_COLORS[0]);eq(c.hitDice.die,"d8");eq(c.attacks[0].mastery,undefined);eq(c.attacks[1].mastery,"Topple");
+    eq(c.customBuffs[0].ic,"🔆");eq(c.customBuffs[1].ic,"🔥");eq(c.inventory.items[0].weapon.mastery,undefined);
+    eq(migrate({name:"Ok",abilities:{},color:"#5dc98a"}).color,"#5dc98a","a real colour stays");});
+  t("homebrew from storage or backups is reshaped: feats can't inject, broken entries go",()=>{
+    const d=normalizeDb({characters:[],customFeats:[{name:"X",ed:"');alert(1);('",uses:"[]+[]",fx:[{t:"ac",v:1}]},{nope:1}],
+      customRaces:[{name:"Elfish",size:"Gigantic",speed:"fast",asi:{dex:2,str:9},traits:[{name:"Keen",desc:"x"}]},{name:""}],
+      customSubs:[{name:"Pack",class:"Fighter",features:[{name:"A",levels:[3,99]}]},{name:"Bad",class:"Fighter",features:[]}]});
+    eq(d.customFeats.length,1);eq(d.customFeats[0].ed,"any");eq(d.customRaces.length,1);eq(d.customRaces[0].size,"Medium");
+    eq(d.customRaces[0].speed,30);eq(JSON.stringify(d.customRaces[0].asi),'{"dex":2}');
+    eq(d.customSubs.length,1);eq(JSON.stringify(d.customSubs[0].features[0].levels),"[3]");});
+  t("storage: damaged data is never overwritten; the last good copy brings it back",()=>{
+    const keep={store,_lastRaw,_storeLocked,_lockWarned,showList};const mem={};
+    store={get:k=>k in mem?mem[k]:null,set:(k,v)=>{mem[k]=String(v);},del:k=>{delete mem[k];},keys:()=>Object.keys(mem)};
+    showList=()=>{};
+    try{
+      _lastRaw=undefined;_storeLocked=null;
+      mem[STORE_KEY]=JSON.stringify({characters:[{name:"Kept",abilities:{}}],currentId:null});
+      load();eq(db.characters[0].name,"Kept");eq(mem[PREV_KEY],mem[STORE_KEY],"last good copy taken at start-up");
+      mem[STORE_KEY]='{"characters":[{"name":"Precious"'; /* truncated */
+      _lastRaw=undefined;load();eq(_storeLocked,"unreadable");eq(db.characters.length,0);
+      real.save();eq(mem[STORE_KEY],'{"characters":[{"name":"Precious"',"save refused to overwrite it");
+      recoverFrom("prev");real.save();eq(_storeLocked,null);eq(db.characters[0].name,"Kept");
+      eq(mem[DAMAGED_KEY],'{"characters":[{"name":"Precious"',"damaged text kept aside");
+      eq(JSON.parse(mem[STORE_KEY]).characters[0].name,"Kept","saved again");
+    }finally{store=keep.store;_lastRaw=keep._lastRaw;_storeLocked=keep._storeLocked;_lockWarned=keep._lockWarned;showList=keep.showList;}});
+  t("storage: a save from another window is adopted, not overwritten",()=>{
+    const keep={store,_lastRaw,_storeLocked,showList};const mem={};
+    store={get:k=>k in mem?mem[k]:null,set:(k,v)=>{mem[k]=String(v);},del:k=>{delete mem[k];},keys:()=>Object.keys(mem)};
+    showList=()=>{};
+    try{
+      _storeLocked=null;mem[STORE_KEY]=JSON.stringify({characters:[{name:"A",abilities:{}}],currentId:null});_lastRaw=undefined;load();
+      mem[STORE_KEY]=JSON.stringify({characters:[{name:"A",abilities:{}},{name:"B from the other tab",abilities:{}}],currentId:null});
+      db.characters[0].name="A edited here";real.save();
+      eq(JSON.parse(mem[STORE_KEY]).characters.length,2,"the other window's character survives");
+      eq(db.characters.length,2,"and this window now shows it");
+      db.characters[0].name="A again";real.save();eq(JSON.parse(mem[STORE_KEY]).characters[0].name,"A again","normal saves continue");
+    }finally{store=keep.store;_lastRaw=keep._lastRaw;_storeLocked=keep._storeLocked;showList=keep.showList;}});
+  t("storage: a character that can't be read is set aside, never dropped",()=>{
+    const d=normalizeDb({characters:[{name:"Fine",abilities:{}},"not a character",null]});
+    eq(d.characters.length,1);eq(d.broken.length,2);});
+  t("backup restore: add keeps what's here, replace swaps everything",()=>{const keep=showList;showList=()=>{};
+    try{const c=mk(x=>{x.name="Mine";});db.customFeats=[{name:"Lucky-ish",ed:"any",custom:true,uses:0,recharge:"long",fx:[],desc:""}];
+      const bk={grimoireBackup:1,data:{characters:[JSON.parse(JSON.stringify(c)),{name:"Theirs",abilities:{}}],customFeats:[{name:"Lucky-ish"},{name:"New feat"}]}};
+      ok(isBackup(bk));ok(!isBackup({name:"x",abilities:{}}),"a character file isn't a backup");
+      restoreBackupModal(bk);applyRestore(false);
+      eq(db.characters.length,3);ok(db.characters.some(x=>x.name==="Mine (restored)"),"same id comes back as a copy");
+      eq(new Set(db.characters.map(x=>x.id)).size,3,"ids stay unique");eq(db.customFeats.length,2,"same-name homebrew skipped");
+      restoreBackupModal(bk);applyRestore(true);eq(db.characters.length,2);eq(db.customFeats.length,2);
+    }finally{showList=keep;}});
+
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;
@@ -6075,6 +6344,7 @@ function runSelfTests(){
 (async function init(){
   load();await loadSrd();
   if(db.currentId&&cur())openChar(db.currentId);else showList();
+  loadNotices();
   if("serviceWorker" in navigator&&location.protocol!=="file:")
     navigator.serviceWorker.register("sw.js").catch(()=>{});
   if(/[?&]selftest=1/.test(location.search)){try{runSelfTests();}catch(e){reportError("Self-tests",e);}}
@@ -6083,6 +6353,6 @@ function runSelfTests(){
 </script>
 </body>
 </html>
-<!-- Grimoire v34 -->
+<!-- Grimoire v35 -->
 
 
