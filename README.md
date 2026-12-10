@@ -56,6 +56,13 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v48 — 2024 origins by the 2024 rules
+
+- **2024 backgrounds raise their own three abilities** (Acolyte: Intelligence, Wisdom, Charisma): +2 to one and +1 to another, or +1 to all three. Picking the same ability twice is refused. A background from an older book still lets you choose any abilities.
+- **Each 2024 background offers its own origin feat** (Acolyte: Magic Initiate, Cleric spell list noted on it). You can still pick a different origin feat if your DM allows it, or skip.
+- **Races that grant a feat ask for it:** the 2024 Human (an origin feat), Variant Human and Custom Lineage (any feat). The 2024 feat list opens on origin feats there, and for Lessons of the First Ones.
+- 2014 characters are unchanged: their race gives the increases, and backgrounds ask for neither.
+
 ### New in v47 — every race, background and feat
 
 - **All official races and species (289), backgrounds (175) and feats (316)**, from every book, both editions. Each shows its book; reprints are tagged "reprinted". SRD ones come with their full text; the others with their mechanics and a 📖 link (tap ✏️ on a trait to paste it from your book).
