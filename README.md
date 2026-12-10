@@ -56,6 +56,10 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v42 — code split by tab
+
+- The app logic moved out of `index.html` into `js/*.js`, one file per area (core, effects engine, app shell, levels, and one per tab), so changes are smaller and easier to review. Everything is cached for offline use as before. Nothing changes in how the app works.
+
 ### New in v41 — lighter app
 
 - The self-tests moved out of `index.html` into `tests/selftest.js`, loaded only with `?selftest=1`, so the app your phone downloads is about 22% smaller (642 KB → 503 KB).
@@ -211,7 +215,7 @@ Conditions, exhaustion and armour were recorded but never affected a single numb
 The app must be served over HTTPS to install. Easiest free way: **GitHub Pages**.
 
 1. Create a free account at [github.com](https://github.com), then a new **public repository** (e.g. `grimoire`).
-2. Upload the files in this folder (`index.html`, the `data` folder, `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png`; `tests` is optional) — drag & drop via "Add file → Upload files".
+2. Upload the files in this folder (`index.html`, the `data` and `js` folders, `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png`; `tests` is optional) — drag & drop via "Add file → Upload files".
 3. In the repo: **Settings → Pages → Source: Deploy from a branch → Branch: main / (root) → Save**.
 4. After ~1 minute your app is live at `https://<your-username>.github.io/grimoire/`.
 5. Open that URL in **Chrome on your Android phone** → menu (⋮) → **"Add to Home screen" / "Install app"**.

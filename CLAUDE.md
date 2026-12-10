@@ -23,7 +23,8 @@ Desktop; every change arrives as a small pull request.
 
 | File | What |
 | --- | --- |
-| `index.html` | The app: CSS, HTML shell, app logic |
+| `index.html` | CSS, HTML shell, `<script>` tags, INIT |
+| `js/*.js` | App logic, split by area (see Map of the code) |
 | `data/*.js` | Rules data as plain `const` tables, loaded by `<script>` tags before the app, in this order: `rules` (abilities, skills, classes, hit dice, uses formulas, slots, gear, masteries), `effects` (`EFFECT_GROUPS`, `KNOWN_EFFECTS`, `CLASS_USES`, `BUFFS`), `subclasses` (catalog, `BUILTIN_SUBS`, `SUBCLASS_SPELL_DATA`, Channel Divinity), `spells` (SRD class lists, non-SRD levels), `links-5etools` (📖 link ids), `origins` (`RACES`, `FEATS`, `BACKGROUNDS`). A file may use tables from earlier files, never app functions. Big tables are one entry per line |
 | `tests/selftest.js` | The self-test suite, loaded by `index.html` only with `?selftest=1` (never shipped to phones, never cached by the service worker) |
 | `sw.js` | Service worker. `CACHE_VERSION` is the app's **one release number** |
@@ -42,26 +43,28 @@ Desktop; every change arrives as a small pull request.
 3. Add a "New in v35" section to `README.md` for user-visible changes (older headings say v1.x; the
    number now matches `CACHE_VERSION`).
 
-## Map of index.html
+## Map of the code
 
-Sections start with a banner comment: `grep -n "/\* =\{10,\}" index.html` lists them.
+`index.html` holds the CSS, the HTML shell, the `<script>` tags and the small INIT block. The logic is in
+`js/*.js`, plain classic scripts (no modules, no build) that share one global scope and load in this order.
+Each file keeps the original banner comments: `grep -n "/\* =\{10,\}" js/*.js` lists them.
 
-| Banner | What lives there |
-| --- | --- |
-| DATA | pointer to `data/*.js` (the tables themselves) |
-| EFFECT, SCOPE, SUBCLASS AND ORIGIN HELPERS | effect labels and sanitising, scopes (`scopeMatch`), subclass spell lookups, 📖 reference links, class spell filter, race/feat/background editors and prompts |
-| HELPERS | `$`, `esc`, `jstr`, `mod`, `fmt`, `uid`, `toast`, dice (`rollDie`, `rollExpr`) |
-| STATE & STORAGE | `db`, `save`, `load`, `migrate` (upgrades any old/hand-edited save), `newCharacter`, core maths |
-| EFFECTS ENGINE | `evalFormula`, `activeEffects`, `ruleEffects`, `effectsFor`, `bonusFor`/`bonusDetail`/`diceDetail`, buffs, concentration, AC, item enrichment, breakdown popups, effects editor |
-| NAVIGATION / STATUS STRIP / MODAL / DICE ROLLER | screens, `renderTab`, `openModal`, `d20Roll`, roll log |
-| CHARACTER LIST | list, export, print sheet |
-| CLASS AUTOMATION ENGINE | expected class features, `syncClassFeatures`, subclass spells, `autoSlotsFromClasses` |
-| NEW CHARACTER WIZARD / IDENTITY / LEVEL EDITOR | creation flow, `editIdentity`, `saveIdentity` |
-| MAIN TAB | abilities, HP, attacks (weapon / spell / ability), healing, allies, damage & death saves, rests, defenses |
-| SKILLS / SPELLS / INVENTORY / FEATURES TABS | one renderer and its editors per tab; level-up spell picker; feats, ASI, planner |
-| SRD DATABASE / SRD BROWSERS | IndexedDB cache of the downloaded SRD (Open5e + 5e-bits), library browsers |
-| SELF-TESTS | `loadSelfTests()` — with `?selftest=1`, loads `tests/selftest.js` and runs `runSelfTests()` |
-| INIT | `load()` → `loadSrd()` → open last character → register service worker |
+| File | Banners | What lives there |
+| --- | --- | --- |
+| `js/core.js` | DATA, EFFECT/SCOPE/SUBCLASS/ORIGIN HELPERS, HELPERS, STATE & STORAGE | effect labels and sanitising, scopes (`scopeMatch`), subclass spell lookups, 📖 links, class spell filter, race/feat/background editors; `$`, `esc`, `jstr`, `uid`, `toast`, dice; `db`, `save`, `load`, `migrate`, `newCharacter`, core maths |
+| `js/engine.js` | EFFECTS ENGINE | `evalFormula`, `activeEffects`, `ruleEffects`, `effectsFor`, `bonusFor`/`bonusDetail`/`diceDetail`, buffs, concentration, AC, item enrichment, breakdown popups, effects editor |
+| `js/shell.js` | NAVIGATION, STATUS STRIP, MODAL, DICE ROLLER, CHARACTER LIST | screens, `renderTab`, `openModal`, `d20Roll`, roll log, list, export, print |
+| `js/levels.js` | CLASS AUTOMATION ENGINE, NEW CHARACTER WIZARD, IDENTITY / LEVEL EDITOR | `syncClassFeatures`, subclass spells, `autoSlotsFromClasses`, creation flow, `editIdentity` |
+| `js/tab-main.js` | MAIN TAB, ABILITY ATTACKS & HEALING, COMPANIONS… | abilities, HP, attacks, healing, allies, damage & death saves, rests, defenses |
+| `js/tab-spells.js` | SKILLS TAB, SPELLS TAB | skills; spells, slots, level-up spell picker |
+| `js/tab-inventory.js` | INVENTORY TAB | items, coins, encumbrance |
+| `js/tab-features.js` | FEATURES TAB | features, feats, ASI, level-up queue (`qPush`/`qNext`), planner |
+| `js/srd.js` | SRD DATABASE, SRD BROWSERS | IndexedDB cache of the downloaded SRD (Open5e + 5e-bits), library browsers |
+| `index.html` | SELF-TESTS, INIT | `loadSelfTests()`; `load()` → `loadSrd()` → open last character → register service worker |
+
+Load order matters only for code that **runs while loading** (top-level statements such as
+`$("#btnDice").onclick=…` or `const X=f()`): it can use what earlier files define, not later ones. Code inside
+functions runs later and can call anything. A new file needs a `<script src>` tag and an `ASSETS` entry in `sw.js`.
 
 Everything is a global function (inline `onclick="…"` handlers call them by name), so keep new code global too.
 
