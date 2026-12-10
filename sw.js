@@ -1,10 +1,12 @@
 /* Grimoire service worker.
    HOW UPDATES WORK: bump CACHE_VERSION whenever you change any file,
    then reload the app twice (or close & reopen). */
-const CACHE_VERSION = "grimoire-v41";
+const CACHE_VERSION = "grimoire-v42";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
   // rules data, in the order index.html loads it
-  "./data/rules.js", "./data/effects.js", "./data/subclasses.js", "./data/spells.js", "./data/links-5etools.js", "./data/origins.js"];
+  "./data/rules.js", "./data/effects.js", "./data/subclasses.js", "./data/spells.js", "./data/links-5etools.js", "./data/origins.js",
+  // app logic, same order
+  "./js/core.js", "./js/engine.js", "./js/shell.js", "./js/levels.js", "./js/tab-main.js", "./js/tab-spells.js", "./js/tab-inventory.js", "./js/tab-features.js", "./js/srd.js"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE_VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
