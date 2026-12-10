@@ -56,6 +56,14 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v47 — every race, background and feat
+
+- **All official races and species (289), backgrounds (175) and feats (316)**, from every book, both editions. Each shows its book; reprints are tagged "reprinted". SRD ones come with their full text; the others with their mechanics and a 📖 link (tap ✏️ on a trait to paste it from your book).
+- **📚 list** next to Race / species and Background (new character and ✏️ Edit character): search, My books / All books / one book, your edition by default and "Other edition" on request. You can still type any name.
+- **Automated** from the data: ability increases (fixed, a choice, or +2/+1 for Tasha's-style races), size and speed, skill proficiencies (fixed or to choose), damage and condition resistances, darkvision, and innate spells (level-1 ones go on the Spells tab; later ones are noted on the trait).
+- **Feat picker:** both editions ("Other edition"), 2024 kinds (Origin, General, Fighting Style, Epic Boon…), prerequisites shown, 📖 links. Feats add their skills and spells; Epic Boons let the score go to 30.
+- A race or background name is now matched exactly: "Elf" no longer picks some elf. The same name from another book counts as a different choice.
+
 ### New in v46 — Eldritch Invocations
 
 - **🔮 Eldritch Invocations** (Features tab, and asked at every Warlock level in the walkthrough): a pick list of all 89 invocations from every book, each with its book and 📖 link. It shows your edition's by default; tick "Other edition" for the rest. The count follows the Warlock table of your edition (2014: 2 at level 2 up to 8; 2024: 1 at level 1 up to 10).

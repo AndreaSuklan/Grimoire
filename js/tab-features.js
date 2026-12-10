@@ -3,12 +3,14 @@
 "use strict";
 /* ================== FEATURES TAB ================== */
 const KIND_TAG={action:"⚡ action",bonus:"⚡ bonus action",reaction:"⚡ reaction",active:"⚡ active"};
+/* a placeholder still waiting for the book's text (subclass features, non-SRD race/background/feat entries) */
+function isPhText(d){d=String(d||"");return d===PH_TEXT||d.endsWith(ORIGIN_PH);}
 function featLi(c,f,i){const mx=maxUses(c,f);const kind=featKind(f);
   const fx=(f.effects||[]).length?` <span style="color:var(--gold)" title="grants automatic bonuses">✦</span>`:"";
   const g=f.grants||{};
   return `<div class="li" data-k="f:${esc(f.name)}">
    <div class="li-head rc" onclick="this.parentElement.classList.toggle('open')">
-    <div class="rc-main"><div class="li-title">${esc(f.name)}${refLinkHtml(featureRefUrl(c,f))}${fx} ${f.source==="feat"?'<span class="tag" style="color:var(--accent2);border-color:var(--accent2)">feat</span>':""}${f.source==="race"?'<span class="tag" style="color:var(--blue);border-color:var(--blue)">race</span>':""}${f.source==="background"?'<span class="tag" style="color:var(--green);border-color:var(--green)">background</span>':""}${f.source==="invocation"?'<span class="tag" style="color:var(--accent2);border-color:var(--accent2)">invocation</span>':""}${f.source==="pactboon"?'<span class="tag" style="color:var(--accent2);border-color:var(--accent2)">pact boon</span>':""}${f.invRef?" "+bookTagHtml(featureBook(c,f)):""}${f.cls?`<span class="tag">${esc(f.cls)}${f.minLv?" · lv "+f.minLv:""}</span>`:""}${f.slotCast?'<span class="tag c">uses spell slot</span>':""}${(g.spells||[]).length?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="grants spells">✨ ${g.spells.length}</span>`:""}${(g.summons||[]).length?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="can summon a creature">🐾 ${g.summons.length}</span>`:""}${f.ph&&f.desc===PH_TEXT?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">paste text</span>':""}</div>
+    <div class="rc-main"><div class="li-title">${esc(f.name)}${refLinkHtml(featureRefUrl(c,f))}${fx} ${f.source==="feat"?'<span class="tag" style="color:var(--accent2);border-color:var(--accent2)">feat</span>':""}${f.source==="race"?'<span class="tag" style="color:var(--blue);border-color:var(--blue)">race</span>':""}${f.source==="background"?'<span class="tag" style="color:var(--green);border-color:var(--green)">background</span>':""}${f.source==="invocation"?'<span class="tag" style="color:var(--accent2);border-color:var(--accent2)">invocation</span>':""}${f.source==="pactboon"?'<span class="tag" style="color:var(--accent2);border-color:var(--accent2)">pact boon</span>':""}${f.invRef?" "+bookTagHtml(featureBook(c,f)):""}${f.cls?`<span class="tag">${esc(f.cls)}${f.minLv?" · lv "+f.minLv:""}</span>`:""}${f.slotCast?'<span class="tag c">uses spell slot</span>':""}${(g.spells||[]).length?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="grants spells">✨ ${g.spells.length}</span>`:""}${(g.summons||[]).length?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="can summon a creature">🐾 ${g.summons.length}</span>`:""}${f.ph&&isPhText(f.desc)?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">paste text</span>':""}</div>
      ${kind!=="passive"||mx>0?`<div class="rc-meta">
       ${kind!=="passive"?`<span class="kind-chip">${KIND_TAG[kind]||kind}</span>`:""}
       ${mx>0?`<span class="uses-txt"><b>${f.usesLeft??mx}/${mx}</b> uses · ${f.recharge==="short"?"🌙 short rest":f.recharge==="short1"?"🌙 +1 per short rest":"☀️ long rest"}</span>`:""}</div>`:""}${featLinkLines(c,f)}</div>
@@ -206,6 +208,12 @@ function ftSummonSave(j){
   editFeature(_ftDraft.i,true);toast("🐾 "+esc(g.name)+" saved");}
 function ftRemoveSummon(j){ftCapture();_ftDraft.grants.summons.splice(j,1);editFeature(_ftDraft.i,true);}
 function grantSpells(i){const c=cur();const f=c.features[i];if(!f)return;
+  const {added,stub}=grantSpellsTo(c,f);
+  touch();renderTab();
+  toast((added+stub)?`✨ ${added+stub} spell${added+stub>1?"s":""} added as always prepared${stub?` — ${stub} need${stub>1?"":"s"} details filled in`:""}`
+    :"Those spells are already on your sheet");}
+/* the spells a feature grants go on the sheet as always prepared (quietly: callers save and tell) */
+function grantSpellsTo(c,f){
   const names=((f.grants||{}).spells)||[];
   const lib=spellsFor(c)||[];
   let added=0,stub=0;
@@ -220,9 +228,7 @@ function grantSpells(i){const c=cur();const f=c.features[i];if(!f)return;
     else{c.spellcasting.spells.push({id:uid(),name:nm,level:1,school:"",time:"",range:"",components:"",duration:"",
       conc:false,ritual:false,prepared:true,always:true,fromFeature:f.name,fromFeat:featKey(f),source:"custom",
       desc:"Granted by "+f.name+". This spell isn't in the downloaded SRD library — tap ⋮ → Edit to fill in level and text."});stub++;}});
-  touch();renderTab();
-  toast((added+stub)?`✨ ${added+stub} spell${added+stub>1?"s":""} added as always prepared${stub?` — ${stub} need${stub>1?"":"s"} details filled in`:""}`
-    :"Those spells are already on your sheet");}
+  return {added,stub};}
 function summonFromFeature(i,j){const c=cur();const f=c.features[i];if(!f)return;
   const tpl=((f.grants||{}).summons||[])[j];if(!tpl)return;
   if(tpl.conc&&concentrationBlocked(tpl.name))return; /* declined: nothing is summoned */
@@ -402,7 +408,7 @@ function saveFeature(i){const c=cur();
     if(old.source)f.source=old.source; /* feat, race, background, invocation… (race/background used to be lost here) */
     if(old.invRef)f.invRef=old.invRef;
     f.fxEdited=true;
-    if(old.ph&&f.desc!==PH_TEXT)f.ph=undefined;else if(old.ph)f.ph=true;}
+    if(old.ph&&!isPhText(f.desc))f.ph=undefined;else if(old.ph)f.ph=true;}
   const mx=maxUses(c,f);
   if(mx)f.usesLeft=i>=0?Math.min(c.features[i].usesLeft??mx,mx):mx;
   if(i>=0){const old=c.features[i];if(old.name!==f.name){ /* the "granted by" labels follow a rename */
@@ -416,55 +422,67 @@ const _mq=[];
 function qPush(fn){_mq.push(fn);}
 function qNext(){const fn=_mq.shift();if(fn)fn();else{closeModal();renderTab();}}
 /* ---- feats ---- */
-let _featBook="mine";
-function featPicker(){const c=cur();_featBook="mine";
-  const feats=[...FEATS,...(db.customFeats||[])].filter(f=>f.ed==="any"||f.ed===c.edition);
+let _featBook="mine",_featOther=false,_featCat="";
+const FEAT_CATS={O:"Origin",G:"General",FS:"Fighting Style",EB:"Epic Boon",D:"Dragonmark",DG:"Dragonmark (greater)"};
+function featPicker(){const c=cur();_featBook="mine";_featOther=false;_featCat="";
+  const feats=allFeats().filter(f=>f.ed==="any"||f.ed===c.edition);
   openModal(`<h2>Pick a feat ${lvX()}</h2>
    <div class="searchwrap"><input id="featQ" placeholder="🔍 Search feats…" oninput="renderFeatList(this.value)">
-   <div style="margin-top:6px">${bookSelectHtml(feats.map(f=>featBook(f,c.edition)),"mine","_featBook=this.value;renderFeatList($('#featQ').value)")}</div></div>
+   <div class="row" style="margin-top:6px;align-items:center">${bookSelectHtml(feats.map(f=>featBook(f,c.edition)),"mine","_featBook=this.value;renderFeatList($('#featQ').value)")}
+    <label style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:13px;flex:none;margin:0"><input type="checkbox" onchange="_featOther=this.checked;renderFeatList($('#featQ').value)"> Other edition</label></div>
+   ${c.edition==="2024"?`<select style="margin-top:6px" onchange="_featCat=this.value;renderFeatList($('#featQ').value)"><option value="">All kinds of feat</option>${Object.entries(FEAT_CATS).map(([k,v])=>`<option value="${k}">${v} feats</option>`).join("")}</select>`:""}</div>
    <div id="featList"></div>
-   <p class="dim">Numeric bonuses (+1 ability, +HP, initiative…) are applied automatically. Feats not listed here can be added as a normal feature.</p>
+   <p class="dim">Ability increases, skills, spells and numeric bonuses (initiative, HP, speed…) are applied automatically. Prerequisites are shown, not checked. Feats not listed here can be added as a normal feature.</p>
    ${lvAsiCtx()?`<button class="btn ghost small" onclick="lvAsiBack()">← Back to the ability scores</button>`:""}`);
   renderFeatList("");}
-function renderFeatList(q){const c=cur();q=(q||"").toLowerCase();
+function renderFeatList(q){const c=cur();q=(q||"").toLowerCase();if(!$("#featList"))return;
   const ed=c.edition;
-  const list=[...FEATS,...(db.customFeats||[])].filter(f=>(f.ed==="any"||f.ed===ed)&&bookPass(featBook(f,ed),_featBook)&&(!q||f.name.toLowerCase().includes(q)));
+  const list=allFeats().filter(f=>(_featOther||f.ed==="any"||f.ed===ed)&&(!_featCat||f.cat===_featCat)&&bookPass(featBook(f,ed),_featBook)&&(!q||f.name.toLowerCase().includes(q)));
   $("#featList").innerHTML=list.map(f=>{
-    const has=c.features.some(x=>x.source==="feat"&&x.name===f.name);
+    const has=!f.rep&&c.features.some(x=>x.source==="feat"&&(x.featRef?x.featRef===originId(f):x.name===f.name));
+    const info=[f.pre?"Prerequisite: "+f.pre+".":"",f.m||""].filter(Boolean).join(" ");
     return `<div class="li"><div class="li-head" onclick="this.parentElement.classList.toggle('open')">
-     <div class="li-title">${esc(f.name)} ${bookTagHtml(featBook(f,ed))}${f.ed!=="any"?` <span class="tag">${f.ed}</span>`:""}${f.custom?' <span class="tag" style="color:var(--gold);border-color:var(--gold)">custom</span>':""}</div>
-     <button class="btn small ${has?"ghost":""}" onclick="event.stopPropagation();${has?"toast('Already taken')":`takeFeat('${jstr(f.name)}','${jstr(f.ed)}')`}">${has?"✓":"Add"}</button></div>
-     <div class="li-body"><p>${esc(f.desc)}</p></div></div>`;}).join("")||'<div class="empty">No matches</div>';
+     <div class="li-title">${esc(f.name)} ${bookTagHtml(featBook(f,ed))}${f.ed!=="any"&&f.ed!==ed?` <span class="tag">${f.ed}</span>`:""}${f.cat&&FEAT_CATS[f.cat]?` <span class="tag">${FEAT_CATS[f.cat]}</span>`:""}${f.old?' <span class="tag" title="A later book of the same edition reprints it">reprinted</span>':""}${f.custom?' <span class="tag" style="color:var(--gold);border-color:var(--gold)">custom</span>':""}${refLinkHtml(originRefUrl("feat",f))}
+       ${f.pre?`<div class="dim" style="font-size:12px;font-weight:400">Needs ${esc(f.pre)}</div>`:""}</div>
+     <button class="btn small ${has?"ghost":""}" onclick="event.stopPropagation();${has?"toast('Already taken')":`takeFeat('${jstr(originId(f))}')`}">${has?"✓":"Add"}</button></div>
+     <div class="li-body">${f.desc?`<p>${esc(f.desc)}</p>`:`<p class="dim">${esc(info||"Not in the free SRD: read it with 📖.")}</p>`}</div></div>`;}).join("")||'<div class="empty">No matches</div>';
   $("#featList").insertAdjacentHTML("beforeend",'<button class="btn ghost small" style="margin-top:6px" onclick="featEditor(-1)">＋ Create custom feat</button>');}
-function takeFeat(name,ed){const c=cur();
-  const all=[...FEATS,...(db.customFeats||[])];
-  const f=all.find(x=>x.name===name&&x.ed===ed)||all.find(x=>x.name===name);if(!f)return;
+function takeFeat(ref,ed){const c=cur();
+  const f=featByRef(ref)||featByName(ref,ed||c.edition);if(!f)return; /* (a name still works for older callers) */
   if(f.choose)featChoices(f);else applyFeat(f,{});}
-function featChoices(f){const c=cur();
+function featChoices(f){const c=cur();const ref=jstr(originId(f));
   if(f.choose.abl||f.choose.resilient){
     const opts=f.choose.abl||ABILITIES;
     openModal(`<h2>${esc(f.name)} — choose ability ${lvX()}</h2>
-     <p class="dim">${f.choose.resilient?"+1 to the score and proficiency in its saving throws.":"+1 to the chosen ability score."}</p>
-     <div class="cond-grid">${opts.map(a=>`<button class="pill" onclick="applyFeat(FEATS.find(x=>x.name==='${jstr(f.name)}'),{abl:'${a}'})">${ABL_NAMES[a]}</button>`).join("")}</div>`);}
-  else if(f.choose.skills){
-    openModal(`<h2>${esc(f.name)} — pick ${f.choose.skills} skills ${lvX()}</h2>
-     <div id="featSk">${SKILLS.map(([k,n])=>`<label style="display:flex;align-items:center;gap:10px;padding:7px 4px;text-transform:none;font-size:15px;color:var(--txt);border-bottom:1px solid var(--line)">
-       <input type="checkbox" value="${k}" ${cur().skills[k]>=1?"disabled":""}> ${n}${cur().skills[k]>=1?' <span class="dim">(already proficient)</span>':""}</label>`).join("")}</div>
-     <div class="spacer"></div><button class="btn" style="width:100%" onclick="applyFeat(FEATS.find(x=>x.name==='${jstr(f.name)}'),{skills:$$('#featSk input').filter(b=>b.checked).map(b=>b.value).slice(0,${f.choose.skills})})">Done</button>`);}}
-function applyFeat(f,ch){const c=cur();
-  const effects=(f.fx||[]).map(e=>({...e}));
+     <p class="dim">${f.choose.resilient?"+1 to the score and proficiency in its saving throws.":"+1 to the chosen ability score."}${f.max?" It can go up to "+f.max+".":""}</p>
+     <div class="cond-grid">${opts.map(a=>`<button class="pill" onclick="featAblChosen('${ref}','${a}')">${ABL_NAMES[a]}</button>`).join("")}</div>`);}
+  else if(f.choose.skills)featSkillsModal(f,{});}
+/* after the ability, a feat may still want its skills */
+function featAblChosen(ref,a){const f=featByRef(ref);if(!f)return;if(f.choose.skills)featSkillsModal(f,{abl:a});else applyFeat(f,{abl:a});}
+function featSkillsModal(f,ch){const from=f.choose.from||[];const n=f.choose.skills;
+  openModal(`<h2>${esc(f.name)} — pick ${n} skill${n>1?"s":""} ${lvX()}</h2>
+   <div id="featSk">${SKILLS.filter(([k])=>!from.length||from.includes(k)).map(([k,nm])=>`<label style="display:flex;align-items:center;gap:10px;padding:7px 4px;text-transform:none;font-size:15px;color:var(--txt);border-bottom:1px solid var(--line)">
+     <input type="checkbox" value="${k}" ${cur().skills[k]>=1?"disabled":""}> ${nm}${cur().skills[k]>=1?' <span class="dim">(already proficient)</span>':""}</label>`).join("")}</div>
+   <div class="spacer"></div><button class="btn" style="width:100%" onclick="applyFeat(featByRef('${jstr(originId(f))}'),{${ch.abl?`abl:'${ch.abl}',`:""}skills:$$('#featSk input').filter(b=>b.checked).map(b=>b.value).slice(0,${+n||1})})">Done</button>`);}
+function applyFeat(f,ch){const c=cur();if(!f)return;
+  const effects=(f.fx||autoEffects(f.name,f.desc||"")).map(e=>({...e}));
   let extra="";
   if(ch.abl){effects.push({t:"abl."+ch.abl,v:1});extra=" (+1 "+ch.abl.toUpperCase()+")";
+    if(f.max>20)effects.push({t:"ablmax."+ch.abl,v:f.max-20}); /* epic boons: the score may go past 20 */
     if(f.choose&&f.choose.resilient){c.saveProf[ch.abl]=true;extra+=" + save proficiency";}}
+  (f.skills||[]).forEach(k=>c.skills[k]=Math.max(c.skills[k]||0,1));
   if(ch.skills&&ch.skills.length){ch.skills.forEach(k=>c.skills[k]=Math.max(c.skills[k]||0,1));
-    extra=" ("+ch.skills.length+" skills)";}
-  const nf={name:f.name,source:"feat",desc:f.desc+(extra?"\n\nChosen:"+extra:""),
+    extra+=" ("+ch.skills.length+" skills)";}
+  const nf={id:uid(),name:f.name,source:"feat",featRef:originId(f),
+    desc:[f.desc||[f.pre?"Prerequisite: "+f.pre+".":"",f.m||""].filter(Boolean).join(" "),extra?"Chosen:"+extra:"",f.desc||f.custom?"":ORIGIN_PH].filter(Boolean).join("\n\n"),
     uses:f.uses||0,recharge:f.recharge||"long",effects,kind:f.uses?"active":"passive"};
+  if(!f.desc&&!f.custom)nf.ph=true;
   if(+f.inv>0)nf.grants={invocations:+f.inv}; /* Eldritch Adept: one more invocation to know */
-  c.features.push(nf);
+  if((f.spells||[]).length)nf.grants={...(nf.grants||{}),spells:[...f.spells]};
+  c.features.push(nf);if((f.spells||[]).length)grantSpellsTo(c,nf);
   touch();toast("🏅 "+esc(f.name)+" added"+esc(extra));
   if(_featThen){const fn=_featThen;_featThen=null;fn();return;} /* picked from inside another choice (an invocation) */
-  if(nf.grants){invocationPickModal(invWlNow());return;}       /* choose it now; Done finishes this level-up choice */
+  if(+f.inv>0){invocationPickModal(invWlNow());return;}       /* choose it now; Done finishes this level-up choice */
   lvDone();}
 /* a feat picked from inside another choice returns there instead of finishing the level-up step */
 let _featThen=null;
@@ -497,7 +515,7 @@ function applyASI(){const c=cur();
 function plannerModal(){const c=cur();
   /* My books narrows the list; a feat already planned stays offered */
   const planned=new Set(Object.values(c.plan||{}).map(p=>p&&p.feat).filter(Boolean));
-  const featNames=[...FEATS,...(db.customFeats||[])].filter(f=>planned.has(f.name)||bookOn(featBook(f,c.edition))).map(f=>f.name).filter((n,i,arr)=>arr.indexOf(n)===i);
+  const featNames=allFeats().filter(f=>planned.has(f.name)||(f.ed==="any"||f.ed===c.edition)&&bookOn(featBook(f,c.edition))).map(f=>f.name).filter((n,i,arr)=>arr.indexOf(n)===i);
   const rows=[];
   for(const k of c.classes){
     for(const L of (ASI_LEVELS[k.name]||ASI_DEFAULT)){

@@ -145,10 +145,9 @@ function newCharWizard(){
   openModal(`<h2>New character ${XBTN}</h2>
    <label>Name</label><input id="nw_name" placeholder="e.g. Kass Shadowstep"><div class="spacer"></div>
    <div class="grid2">
-    <div><label>Race / species</label><input id="nw_race" list="raceList" placeholder="pick or type any">
-     <datalist id="raceList">${bookOptionsHtml(allRaces().map(r=>({name:r.name,book:raceBook(r)})))}</datalist></div>
-    <div><label>Background</label><input id="nw_bg" list="bgList" placeholder="pick or type any">
-     <datalist id="bgList">${bookOptionsHtml(BACKGROUNDS.map(b=>({name:b.name,book:backgroundBook(b)})))}</datalist></div></div>
+    <div><label>Race / species</label><div class="row"><input id="nw_race" placeholder="pick or type any"><button class="iconbtn" style="flex:none" title="Choose from the list" onclick="toggleOriginPick('race','nw_race')">📚</button></div></div>
+    <div><label>Background</label><div class="row"><input id="nw_bg" placeholder="pick or type any"><button class="iconbtn" style="flex:none" title="Choose from the list" onclick="toggleOriginPick('background','nw_bg')">📚</button></div></div></div>
+   <div id="orgPick"></div>
    <p class="dim" style="margin:4px 0 0">Known races & backgrounds auto-apply ability increases, speed, skills and traits (with prompts for choices). Anything else is fine too — just no automation.</p>
    <div class="spacer"></div>
    <label>Rules edition</label>
@@ -168,7 +167,7 @@ function newCharWizard(){
    <button class="btn" style="width:100%" onclick="nwCreate()">Create character</button>`);
   nwClasses();}
 function nwEdition(){const b=$("#nw_ed .pill.on");return b?b.dataset.ed:"2014";}
-function nwEd(btn){$$("#nw_ed .pill").forEach(p=>p.classList.remove("on"));btn.classList.add("on");nwClasses();}
+function nwEd(btn){$$("#nw_ed .pill").forEach(p=>p.classList.remove("on"));btn.classList.add("on");nwClasses();renderOriginPick();}
 function nwClasses(){const ed=nwEdition();const lib=classLib(ed);
   const names=lib?lib.filter(x=>!x.sub).map(x=>x.name):CLASSES.filter(x=>x!=="Other"&&x!=="Artificer");
   $("#nw_class").innerHTML=names.map(n=>`<option>${n}</option>`).join("");
@@ -183,6 +182,7 @@ function nwCreate(){
   c.race=$("#nw_race").value.trim();
   c.background=$("#nw_bg").value.trim();
   c.edition=nwEdition();
+  {const r=originIdFromInput($("#nw_race"),"race",c.edition),b=originIdFromInput($("#nw_bg"),"background",c.edition);if(r)c.raceId=r;if(b)c.backgroundId=b;}
   c.classes=[{name:$("#nw_class").value,subclass:$("#nw_sub").value.trim(),level:Math.min(20,Math.max(1,+$("#nw_lv").value||1))}];
   applyClassBasics(c);
   autoSlotsFromClasses(c);
@@ -235,14 +235,13 @@ $("#btnSettings").onclick=()=>openSrdManager();
 function editIdentity(){const c=cur();
   openModal(`<h2>Edit character ${XBTN}</h2>
    <label>Name</label><input id="edName" value="${esc(c.name)}"><div class="spacer"></div>
-   <div class="grid2"><div><label>Race / species</label><input id="edRace" value="${esc(c.race)}" list="raceList">
-   <datalist id="raceList">${bookOptionsHtml(allRaces().map(r=>({name:r.name,book:raceBook(r)})))}</datalist></div>
-   <div><label>Background</label><input id="edBg" value="${esc(c.background)}" list="bgList">
-   <datalist id="bgList">${bookOptionsHtml(BACKGROUNDS.map(b=>({name:b.name,book:backgroundBook(b)})))}</datalist></div></div><div class="spacer"></div>
+   <div class="grid2"><div><label>Race / species</label><div class="row"><input id="edRace" value="${esc(c.race)}" data-id="${esc(c.raceId||"")}"><button class="iconbtn" style="flex:none" title="Choose from the list" onclick="toggleOriginPick('race','edRace')">📚</button></div></div>
+   <div><label>Background</label><div class="row"><input id="edBg" value="${esc(c.background)}" data-id="${esc(c.backgroundId||"")}"><button class="iconbtn" style="flex:none" title="Choose from the list" onclick="toggleOriginPick('background','edBg')">📚</button></div></div></div>
+   <div id="orgPick"></div><div class="spacer"></div>
    <div class="grid2"><div><label>Alignment</label><input id="edAlign" value="${esc(c.alignment)}"></div>
    <div><label>XP</label><input id="edXp" type="number" value="${c.xp||0}"></div></div>
    <div class="spacer"></div>
-   <label>Rules edition</label><select id="edEdition" onchange="$$('#classRows .clsName').forEach(refreshSubChoice)">
+   <label>Rules edition</label><select id="edEdition" onchange="$$('#classRows .clsName').forEach(refreshSubChoice);renderOriginPick()">
      <option value="2014" ${c.edition==="2014"?"selected":""}>📕 5e (2014)</option>
      <option value="2024" ${c.edition==="2024"?"selected":""}>📗 5e (2024)</option></select>
    <hr><h3>Classes</h3><div class="dim" style="margin-bottom:6px">Multiclass supported — add rows. Features for new levels are added automatically on save.</div>
@@ -277,11 +276,13 @@ function saveIdentity(){const c=cur();
   const problem=identityProblem(rows0,house);if(problem){toast("⚠️ "+esc(problem),6000);return;}
   c.houseRules=house||undefined;
   const prev={levels:Object.fromEntries(c.classes.map(k=>[k.name,+k.level||0]))};
-  const prevRace=c.race,prevBg=c.background;
+  const prevRace={race:c.race,r:raceOf(c)},prevBg={background:c.background,b:backgroundOf(c)};
   c.name=$("#edName").value.trim()||"Unnamed";c.race=$("#edRace").value.trim();
   c.background=$("#edBg").value.trim();c.alignment=$("#edAlign").value.trim();c.xp=+$("#edXp").value||0;
   const edSel=$("#edEdition");const editionChanged=edSel&&edSel.value!==c.edition;
   if(edSel)c.edition=edSel.value;
+  c.raceId=originIdFromInput($("#edRace"),"race",c.edition);if(!c.raceId)delete c.raceId;
+  c.backgroundId=originIdFromInput($("#edBg"),"background",c.edition);if(!c.backgroundId)delete c.backgroundId;
   const rows=$$("#classRows [data-cls]");
   c.classes=rows.map(r=>{const k={name:r.querySelector(".clsName").value,subclass:r.querySelector(".clsSub").value.trim(),level:Math.min(20,Math.max(1,+r.querySelector(".clsLv").value||1))};
     const ch=r.querySelector(".clsChoice"),opts=subclassSpellChoice(c.edition,k.name,k.subclass);

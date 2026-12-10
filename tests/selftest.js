@@ -809,13 +809,11 @@ function runSelfTests(){
     ok(!!findRace("Testling"),"findRace resolves it");
     openModal=real.openModal;
     try{
-      editIdentity();
-      ok([...document.querySelectorAll("#raceList option")].map(o=>o.value).includes("Testling"),
-         "Edit character lists the homebrew race");
+      editIdentity();_orgKind="";toggleOriginPick("race","edRace");
+      ok(/Testling/.test($("#orgList").innerHTML),"Edit character lists the homebrew race");
       real.closeModal();
-      newCharWizard();
-      ok([...document.querySelectorAll("#raceList option")].map(o=>o.value).includes("Testling"),
-         "the creation wizard lists it too");
+      newCharWizard();_orgKind="";toggleOriginPick("race","nw_race");
+      ok(/Testling/.test($("#orgList").innerHTML),"the creation wizard lists it too");
     }finally{real.closeModal();openModal=()=>{};db.customRaces=keep;}});
 
   /* ---- Path of Wild Magic ---- */
@@ -1826,10 +1824,10 @@ function runSelfTests(){
     eq(raceBook(findRace("Frost Giant")).id,"HB");eq(raceBook(findRace("Tiefling")).srd,true);eq(raceBook(findRace("Elf (Wood)")).srd,false);
     eq(backgroundBook(findBackground("Acolyte")).srd,true);eq(backgroundBook(findBackground("Sage")).srd,false);});
   t("a feat's book follows the character's edition",()=>{
-    const actor=FEATS.find(f=>f.name==="Actor");eq(featBook(actor,"2014").id,"PHB");eq(featBook(actor,"2024").id,"XPHB");
-    eq(featBook(FEATS.find(f=>f.name==="Martial Adept"),"2024").id,"PHB","not reprinted in 2024");
-    const sk=FEATS.find(f=>f.name==="Skilled");eq(featBook(sk,"2014").srd,false);eq(featBook(sk,"2024").srd,true);
-    eq(featBook(FEATS.find(f=>f.name==="Grappler"),"2014").srd,true);
+    eq(featBook(featByName("Actor","2014"),"2014").id,"PHB");eq(featBook(featByName("Actor","2024"),"2024").id,"XPHB");
+    eq(featByName("Martial Adept","2024").ed,"2014","not reprinted in 2024: the 2014 one");
+    eq(featBook(featByName("Skilled","2014"),"2014").srd,false);eq(featBook(featByName("Skilled","2024"),"2024").srd,true);
+    eq(featBook(featByName("Grappler","2014"),"2014").srd,true);
     eq(featBook({name:"My feat",custom:true},"2014"),null,"custom feat: no book");});
   t("spell books: SRD library spells are PHB/XPHB, others by name; links unchanged",()=>{
     const keep14=SRD.spells2014,keep24=SRD.spells2024;
@@ -1873,7 +1871,7 @@ function runSelfTests(){
     try{db.booksOff=["XPHB"];_featBook="mine";renderFeatList("");
       ok(!/li-title">Actor\b/.test(box.innerHTML),"non-SRD 2024 feat hidden");ok(/li-title">Skilled\b/.test(box.innerHTML),"SRD feat kept");ok(/House Feat/.test(box.innerHTML),"custom kept");
       _featBook="all";renderFeatList("");ok(/li-title">Actor\b/.test(box.innerHTML),"All books");ok(/class="tag book"[^>]*>XPHB</.test(box.innerHTML),"book tag");
-      _featBook="PHB";renderFeatList("");ok(/li-title">Martial Adept\b/.test(box.innerHTML),"one book");ok(!/li-title">Actor\b/.test(box.innerHTML)&&!/House Feat/.test(box.innerHTML),"others hidden");
+      _featBook="PHB";_featOther=true;renderFeatList("");ok(/li-title">Martial Adept\b/.test(box.innerHTML),"one book (other edition)");_featOther=false;ok(!/>XPHB</.test(box.innerHTML)&&!/House Feat/.test(box.innerHTML),"others hidden");
     }finally{box.remove();db.booksOff=[];_featBook="mine";}});
   t("My books survives load and backups, and bad values are dropped",()=>{
     const d=normalizeDb({characters:[],booksOff:["xge","XGE","nope",5,null,"TCE"]});
@@ -2017,6 +2015,86 @@ function runSelfTests(){
     openModal=real.openModal;
     try{[0,1].forEach(i=>{_ftDraft=null;editFeature(i);saveFeature(i);});}finally{real.closeModal();openModal=()=>{};}
     eq(c.features[0].source,"race");eq(c.features[1].source,"invocation");eq(c.features[1].invRef,"Agonizing Blast|PHB");});
+
+  /* ---- all races, backgrounds and feats (v47) ---- */
+  const byId=(L,id)=>L.find(x=>originId(x)===id);
+  t("origins: every race, background and feat, each with a book and an edition; book text only for SRD entries",()=>{
+    ok(RACES.length>=250&&BACKGROUNDS.length>=150&&FEATS.length>=280,"all of them");
+    [RACES,BACKGROUNDS,FEATS].forEach(L=>{ok(L.every(x=>SOURCES[x.book]&&(x.ed==="2014"||x.ed==="2024")),"book and edition");
+      eq(new Set(L.map(originId)).size,L.length,"ids unique");
+      ok(L.every(x=>x.srd||x.book==="HB"||!x.desc),"no book text outside the SRD");});
+    ok(RACES.every(r=>r.srd||r.book==="HB"||(r.traits||[]).every(t=>!t.desc)),"no trait text outside the SRD");
+    eq(byId(RACES,"Frost Giant|HB").book,"HB","the homebrew race stays");
+    ok(byId(RACES,"Dwarf (Hill)|PHB").srd&&byId(RACES,"Tiefling (Abyssal Legacy)|XPHB").srd,"SRD 5.1 and 5.2");
+    ok(byId(RACES,"Elf (Eladrin)|MTF").old,"a reprint in a later book of the same edition is tagged");});
+  t("origins: names match exactly, never by a part, in the character's edition; an id picks the book",()=>{
+    eq(findRace("Elf","2014"),null,"'Elf' no longer matches some elf");eq(findBackground("Acol","2014"),null);
+    eq(findRace("Elf (High)","2014").book,"PHB");eq(findRace("dwarf (hill)","2014").book,"PHB","case doesn't matter");
+    eq(findBackground("Acolyte","2014").book,"PHB");eq(findBackground("Acolyte","2024").book,"XPHB");
+    eq(findRace("Human","2024").ed,"2024");eq(findRace("Human","2014").ed,"2014");
+    eq(findRace("Tiefling (Abyssal Legacy)","2014"),null,"a typed name stays in the character's edition");
+    const c=mk(x=>{x.edition="2014";x.race="Goblin";x.raceId="Goblin|GGR";});eq(raceOf(c).book,"GGR");
+    delete c.raceId;ok(!raceOf(c).old,"without an id: the current printing");});
+  t("a non-SRD race: its mechanics, a 📖 link and no book text",()=>{_mq.splice(0);
+    const c=mk(x=>{x.edition="2014";x.race="Yuan-Ti";x.raceId="Yuan-Ti|MPMM";});
+    ok(applyRace(c)>0);const R=c.features.filter(f=>f.source==="race");
+    const pr=R.find(f=>f.name==="Poison Resilience");ok(pr.effects.some(e=>e.t==="resist.poison"),"poison resistance");
+    ok(pr.ph&&pr.desc.endsWith(ORIGIN_PH),"paste-text placeholder, no book text");
+    ok(c.spellcasting.spells.some(s=>s.name==="Poison Spray"&&s.fromFeat),"innate spell on the Spells tab");
+    ok(/Character level 3: Suggestion/.test(R.find(f=>f.name==="Serpentine Spellcasting").desc),"later spells noted");
+    ok(/5e\.tools\/races\.html#yuan-ti_mpmm/.test(featureRefUrl(c,pr)),"📖 link");eq(featureBook(c,pr).id,"MPMM");
+    ok(R.some(f=>/^Ability Score Increase/.test(f.name)),"ability increase feature");eq(_mq.length,2,"asked: lineage ability scores, then size");
+    _mq.splice(0);});
+  t("a 2024 species: no racial increases; its lineage spells and resistance",()=>{_mq.splice(0);
+    const c=mk(x=>{x.edition="2024";x.race="Tiefling (Abyssal Legacy)";});applyRace(c);
+    eq(c.raceId,"Tiefling (Abyssal Legacy)|XPHB","id stored");
+    ok(!c.features.some(f=>/^Ability Score Increase/.test(f.name)),"increases come from the background");
+    ok(c.features.some(f=>f.source==="race"&&f.effects.some(e=>e.t==="resist.poison")),"poison resistance");
+    ok(["Thaumaturgy","Poison Spray"].every(n=>c.spellcasting.spells.some(s=>s.name===n)),"level-1 spells");
+    ok(!c.spellcasting.spells.some(s=>s.name==="Hold Person"),"level-5 spell not yet");
+    ok(!c.features.some(f=>f.source==="race"&&f.ph),"SRD 5.2: full text");_mq.splice(0);});
+  t("the same race name from another book replaces the traits; the same race doesn't",()=>{_mq.splice(0);
+    const c=mk(x=>{x.edition="2014";x.race="Goblin";x.raceId="Goblin|GGR";});applyRace(c);
+    const before=c.features.filter(f=>f.source==="race").map(f=>f.id).join();
+    applyRace(c,{race:"Goblin",r:raceOf(c)});eq(c.features.filter(f=>f.source==="race").map(f=>f.id).join(),before,"unchanged");
+    const prev={race:"Goblin",r:raceOf(c)};c.raceId="Goblin|MPMM";applyRace(c,prev);
+    ok(c.features.filter(f=>f.source==="race").every(f=>!before.includes(f.id)),"replaced");
+    eq(c.features.filter(f=>/^Ability Score Increase/.test(f.name)).length,1,"one increase feature");_mq.splice(0);});
+  t("backgrounds: the 2014 feature, skills to choose, and a 2024 background named properly",()=>{_mq.splice(0);
+    const c=mk(x=>{x.edition="2014";x.background="Far Traveler";});applyBackground(c);
+    const f=c.features.find(x=>x.source==="background");eq(f.name,"All Eyes on You (Far Traveler)");
+    eq(c.skills.insight,1);eq(c.skills.perception,1);ok(f.ph&&/Tools: /.test(f.desc),"mechanics in our words");
+    ok(/backgrounds\.html#far%20traveler_scag/.test(featureRefUrl(c,f)),"📖 link");_mq.splice(0);
+    const d=mk(x=>{x.edition="2024";x.background="Sage";});applyBackground(d);
+    const g=d.features.find(x=>x.source==="background");eq(g.name,"Sage (background)");ok(/Origin feat: Magic Initiate \(Wizard\)/.test(g.desc));
+    eq(d.backgroundId,"Sage|XPHB");_mq.splice(0);});
+  t("feats: both editions and their kinds; taking one keeps its reference, spells and limits",()=>{wtReset();
+    const c=mk(x=>{x.edition="2024";});
+    const box=document.createElement("div");box.id="featList";document.body.appendChild(box);
+    try{_featBook="all";_featCat="O";_featOther=false;renderFeatList("");
+      ok(/li-title">Alert\b/.test(box.innerHTML)&&!/li-title">Great Weapon Master\b/.test(box.innerHTML),"Origin feats only");
+      ok(!/li-title">Mobile\b/.test(box.innerHTML),"2014 feats hidden");
+      _featCat="";_featOther=true;renderFeatList("mobile");ok(/li-title">Mobile\b/.test(box.innerHTML),"other edition on request");
+    }finally{box.remove();_featBook="mine";_featCat="";_featOther=false;}
+    const e=mk(x=>{x.edition="2014";});applyFeat(featByName("Fey Touched","2014"),{abl:"wis"});
+    const f=e.features.find(x=>x.name==="Fey Touched");eq(f.featRef,"Fey Touched|TCE");ok(f.effects.some(x=>x.t==="abl.wis"&&x.v===1));
+    ok(e.spellcasting.spells.some(s=>s.name==="Misty Step"),"Misty Step granted");eq(featureBook(e,f).id,"TCE");
+    const g=mk(x=>{x.edition="2024";x.classes=[{name:"Fighter",subclass:"",level:19}];});applyFeat(featByName("Boon of Fate","2024"),{abl:"dex"});
+    eq(ablCap(g,"dex"),30,"epic boon: up to 30");wtReset();});
+  t("origin ids survive any JSON",()=>{
+    const c=migrate({name:"O",abilities:{},classes:[{name:"Fighter",level:1}],raceId:"Goblin|GGR",backgroundId:5,
+      features:[{name:"Alert",source:"feat",featRef:"Alert|PHB"},{name:"X",featRef:{a:1}}]});
+    eq(c.raceId,"Goblin|GGR");eq(c.backgroundId,undefined);eq(c.features[0].featRef,"Alert|PHB");eq(c.features[1].featRef,undefined);
+    eq(migrate({name:"P",abilities:{},classes:[{name:"Fighter",level:1}],raceId:"nopipe"}).raceId,undefined);});
+  t("the race and background list: the character's edition, other edition on request, and the pick is kept",()=>{
+    openModal=real.openModal;
+    try{newCharWizard();_orgKind="";toggleOriginPick("race","nw_race");
+      ok(!/Tiefling \(Abyssal Legacy\)/.test($("#orgList").innerHTML),"2014 by default");
+      _orgOther=true;renderOriginPick();ok(/Tiefling \(Abyssal Legacy\)/.test($("#orgList").innerHTML),"other edition");
+      pickOrigin("Goblin|GGR");eq($("#nw_race").value,"Goblin");eq(originIdFromInput($("#nw_race"),"race","2014"),"Goblin|GGR");
+      $("#nw_race").value="Elf (High)";eq(originIdFromInput($("#nw_race"),"race","2014"),"Elf (High)|PHB","typed: exact name");
+      $("#nw_race").value="Something homebrew";eq(originIdFromInput($("#nw_race"),"race","2014"),undefined);
+    }finally{real.closeModal();openModal=()=>{};_orgKind="";}});
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;
