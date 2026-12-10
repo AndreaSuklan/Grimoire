@@ -56,6 +56,13 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v40 — links that survive renames
+
+- **Spells have their own id.** Spell attacks and healing entries link to the spell itself, not its name, so editing the spell can't break the link. Old saves are converted when you open the app.
+- **Granted spells and summons remember their feature by id.** Renaming the feature keeps the link (and updates the "granted by" label), so deleting it still offers to remove what it gave you.
+- **Editing a granted or subclass spell keeps its origin.** Before, saving the spell editor dropped the subclass/feature tag, so the spell no longer counted as granted.
+- **Custom buffs can be edited and deleted** (✏️ Edit custom in Active effects). Buff names are unique (a custom buff can't be called Rage), and renaming or deleting one carries through to what's active, its target and your concentration. Renaming a spell or a summon you're concentrating on keeps the concentration.
+
 ### New in v39 — small fixes
 
 - **Empty means empty.** An item at quantity 0 (an empty quiver) weighs nothing, ＋ takes it to 1 (not 2), and the item editor saves 0 instead of quietly turning it into 1. Lowering a count to 0 asks whether to remove the item; if you keep it, it stays at 0.

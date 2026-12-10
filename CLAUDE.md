@@ -77,17 +77,20 @@ A character (see `newCharacter()` for defaults, `migrate()` for every accepted s
 - `houseRules` (lifts the total-level cap), `dontAsk{key: answer}` (per-character "don't ask again"; labels in `DONT_ASK_LABELS`, reset in ⚙️)
 - `ac` + `acMode` ("auto" from equipment | "manual"), `initMisc`, `speed`, `conditions[]`, `exhaustion`, `inspiration`
 - `defenses{dmg{type: "resist"|"immune"|"vuln"}, condimm[], custom[]}`
-- `spellcasting{ability, auto, artUp, slots{1..9: {max,used}}, pact{level,max,used}, spells[]}`
+- `spellcasting{ability, auto, artUp, slots{1..9: {max,used}}, pact{level,max,used}, spells[]}` — spells have a stable `id` (`spellKey(s)` assigns one lazily); granted ones carry `fromFeat` (feature id) + `fromFeature` (label), subclass ones `fromSubclass`
 - `inventory{items[], currency{cp,sp,ep,gp,pp}}` — items have a stable `id`, `cat`, `qty`, `equipped`, `attuned`, `effects[]`, `armor{}`/`weapon{}`
 - `features[]` — stable `id`, `uses` (number or formula), `usesLeft`, `recharge` ("long"|"short"|"short1"), `effects[]`, `source`/`fid`/`cls` for class features, `grants{spells,summons}`
-- `attacks[]` — `kind` "melee"|"ranged"|"spell"|"ability", `dmgParts[{d,t,up?}]`, links: `itemId`, `ammoId`, `spellRef` (name), `featId`
+- `attacks[]` — `kind` "melee"|"ranged"|"spell"|"ability", `dmgParts[{d,t,up?}]`, links: `itemId`, `ammoId`, `spellRef` (spell id; resolve with `spellByRef`, which falls back to a name), `featId`
 - `heals[]` — Healing section entries, linked by `featId` or `spellRef`
 - `activeBuffs[]` (buff names), `customBuffs[]`, `buffTargets{buffName: scope}`, `concentration` (name or null), `wildSurge`
-- `companions[]` (allies, summons, forms), `journal[]`, `plan{}` (level-up planner), `notes`, `details{}`, `profs{}`, `encVariant`
+- `companions[]` (allies, summons, forms; summons from a feature carry `srcFeat` (feature id) + `src` (label)), `journal[]`, `plan{}` (level-up planner), `notes`, `details{}`, `profs{}`, `encVariant`
 
-**Identity:** items and features link by stable `id`. Spells, buffs, concentration, granted spells
-(`fromFeature`) and summons (`src`) still link **by name** — renaming breaks those links. Fixing this is planned
-(audit PR F); don't add new name-based links.
+**Identity:** items, features, spells and companions link by stable `id`; `migrate()` converts old name links
+(v40). Deliberately **by name** (user decision): buffs (`activeBuffs`, `buffTargets` keys) and `concentration`,
+because a spell and a buff with the same name (Bless) are one concentration. So buff names are unique (custom
+buffs can't reuse a built-in or another custom name) and `renameBuffRefs()` carries renames/deletes; spell and
+summon renames update `concentration` too. Effect scopes `{k:"spell",name}` stay by name because they travel in
+feats/packs between characters; `renameSpellScopes()` follows renames. Don't add new name-based links.
 
 ## Effects engine
 
