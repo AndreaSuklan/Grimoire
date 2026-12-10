@@ -56,6 +56,15 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v39 — small fixes
+
+- **Empty means empty.** An item at quantity 0 (an empty quiver) weighs nothing, ＋ takes it to 1 (not 2), and the item editor saves 0 instead of quietly turning it into 1. Lowering a count to 0 asks whether to remove the item; if you keep it, it stays at 0.
+- **Deleting an item cleans up after itself.** Attacks that used it as ammo stop counting it, its own weapon attack is removed if you agree (or kept as a standalone attack), and buffs aimed at it (Magic Weapon) lose their target instead of pointing at nothing.
+- **Starting skills:** ticking one too many now undoes the box you just ticked, not the last one in the list.
+- **Print** tells you when the browser blocked the print window instead of failing silently.
+- **Concentration checks** on 2024 rules cap the DC at 30.
+- A long rest also forgets the targets of the buffs it ends.
+
 ### New in v38 — damage that knows your defenses, and dying by the rules
 
 - **💥 Damage…** now asks for the amount, and optionally the damage type and where it came from (nonmagical weapon or natural attack, magic weapon, spell, other). Your resistances, immunities and vulnerabilities are applied and shown line by line before you confirm. Type names are matched without caring about case or spaces. With no type picked, it lists the defenses you have. Defenses written as free text are shown as a reminder to check yourself. Tick "just ask for the amount" to go back to the quick prompt (reset in ⚙️ → Remembered answers).

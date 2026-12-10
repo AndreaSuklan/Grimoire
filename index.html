@@ -1447,11 +1447,13 @@ function ruleEffects(c){
       else if(e.level===1)out.push({src:"🎒 Encumbered",t:"speed",v:-10});}
   }finally{_ruleDepth--;}
   return out;}
+/* An item's count: a missing qty means one, an explicit 0 (an empty quiver) means none. */
+function itemQty(it){if(!it||it.qty===undefined||it.qty===null||it.qty==="")return 1;const n=+it.qty;return Number.isFinite(n)?Math.max(0,Math.floor(n)):1;}
 /* Carrying capacity & the optional variant thresholds (Str×5 / ×10 / ×15). */
 function encumbrance(c){
   const heavy=(c.features||[]).some(f=>/powerful build/i.test(f.name||""))?2:1;
   const st=abl(c,"str")*heavy;
-  const w=((c.inventory||{}).items||[]).reduce((a,it)=>a+(+it.weight||0)*(+it.qty||1),0);
+  const w=((c.inventory||{}).items||[]).reduce((a,it)=>a+(+it.weight||0)*itemQty(it),0);
   return {w,st,cap:st*15,t1:st*5,t2:st*10,level:w>st*10?2:w>st*5?1:0};}
 function armorStealthDis(c){const ar=equippedArmor(c);
   return (ar&&ar.armor&&ar.armor.stealthDis)?ar.name:null;}
@@ -1657,8 +1659,10 @@ function dropConcentration(){const c=cur();
   c.concentration=null;
   const n=dismissConcSummons(c);
   touch();renderTab();toast("🧠 Concentration dropped"+(n?" — "+n+" summon"+(n>1?"s":"")+" dismissed":""));}
+/* DC 10 or half the damage, whichever is higher; 2024 caps it at 30. */
+function concDC(c,dmg){const dc=Math.max(10,Math.floor((+dmg||0)/2));return c&&c.edition==="2024"?Math.min(30,dc):dc;}
 function concCheckModal(dmg){const c=cur();
-  const dc=Math.max(10,Math.floor(dmg/2));
+  const dc=concDC(c,dmg);
   openModal(`<h2>🧠 Concentration check ${XBTN}</h2>
    <p>You took <b>${dmg}</b> damage while concentrating on <b>${esc(c.concentration)}</b>.</p>
    <p>Make a <b>Constitution saving throw, DC ${dc}</b> (your CON save: ${fmt(saveMod(c,"con"))}).</p>
@@ -2232,8 +2236,9 @@ function printSheet(){const c=cur();if(!c)return;
   const feats=c.features.map(f=>{const mx=maxUses(c,f);return `<li><b>${esc(f.name)}</b>${mx?` (${mx} uses/${f.recharge==="short"?"SR":"LR"})`:""}${f.cls?` <small>[${esc(f.cls)}]</small>`:""}</li>`;}).join("");
   const sp=c.spellcasting.spells.slice().sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name))
     .map(s=>`<li>${s.level===0?"C":s.level} — ${esc(s.name)}${s.always?" (always)":s.prepared?" ✓":""}${s.conc?" ©":""}</li>`).join("");
-  const inv=c.inventory.items.map(it=>`<li>${esc(it.name)}${it.qty>1?" ×"+it.qty:""}${it.equipped?" [E]":""}</li>`).join("");
+  const inv=c.inventory.items.map(it=>`<li>${esc(it.name)}${itemQty(it)!==1?" ×"+itemQty(it):""}${it.equipped?" [E]":""}</li>`).join("");
   const w=window.open("","_blank");
+  if(!w){toast("🖨️ Your browser blocked the print window — allow pop-ups for this site and try again.",6000);return;}
   w.document.write(`<!DOCTYPE html><html><head><title>${esc(c.name)} — character sheet</title><style>
    body{font-family:Georgia,serif;color:#111;margin:24px;font-size:12px}
    h1{margin:0;font-size:24px} h2{border-bottom:2px solid #111;font-size:14px;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.06em}
@@ -2476,11 +2481,11 @@ function nwSkillPick(c){
    <p class="dim">Your class grants proficiency in ${cfg.n} of these${cfg.from==="any"?" (any skill)":""}. Background skills can be toggled later on the Skills tab.</p>
    <div id="nwSkills">${from.map(k=>{const s=SKILLS.find(x=>x[0]===k);
      return `<label style="display:flex;align-items:center;gap:10px;padding:8px 4px;text-transform:none;font-size:15px;color:var(--txt);border-bottom:1px solid var(--line)">
-       <input type="checkbox" value="${k}" onchange="nwSkillLimit(${cfg.n})"> ${s[1]} <span class="dim">(${s[2].toUpperCase()})</span></label>`;}).join("")}</div>
+       <input type="checkbox" value="${k}" onchange="nwSkillLimit(${cfg.n},this)"> ${s[1]} <span class="dim">(${s[2].toUpperCase()})</span></label>`;}).join("")}</div>
    <div class="spacer"></div>
    <button class="btn" style="width:100%" onclick="nwSkillApply('${c.id}')"><span id="nwSkCnt">0</span>/${cfg.n} selected — Done</button>`);}
-function nwSkillLimit(n){const boxes=$$("#nwSkills input");const on=boxes.filter(b=>b.checked);
-  if(on.length>n)on[on.length-1].checked=false;
+function nwSkillLimit(n,el){const boxes=$$("#nwSkills input");const on=boxes.filter(b=>b.checked);
+  if(on.length>n){(el&&el.checked?el:on[on.length-1]).checked=false;toast("You can pick "+n+" — untick one first.");}
   $("#nwSkCnt").textContent=boxes.filter(b=>b.checked).length;}
 function nwSkillApply(id){const c=db.characters.find(x=>x.id===id);
   $$("#nwSkills input").filter(b=>b.checked).forEach(b=>c.skills[b.value]=Math.max(c.skills[b.value]||0,1));
@@ -3585,7 +3590,7 @@ function shortRest(){const c=cur();
   touch();renderTab();toast("🌙 Short rest — pact slots"+(n?" and "+n+" feature"+(n>1?"s":""):"")+" restored. Spend hit dice to heal."+(cr?" ☀️ "+cr+" temp HP (Celestial Resilience).":""));}
 function longRest(){if(!confirm("Take a long rest? Restores HP, spell slots and "+(((cur()||{}).edition==="2024")?"all":"half")+" your hit dice."))return;
   const c=cur();
-  c.activeBuffs=[];c.concentration=null;c.wildSurge=null; /* temporary effects end first, so a buff's extra max HP doesn't linger */
+  c.activeBuffs=[];c.buffTargets={};c.concentration=null;c.wildSurge=null; /* temporary effects end first, so a buff's extra max HP doesn't linger */
   c.hp.current=maxHP(c);c.hp.temp=0;
   for(let l=1;l<=9;l++)c.spellcasting.slots[l].used=0;
   c.spellcasting.pact.used=0;
@@ -3593,7 +3598,6 @@ function longRest(){if(!confirm("Take a long rest? Restores HP, spell slots and 
   c.deathSaves={s:0,f:0};c.exhaustion=Math.max(0,c.exhaustion-1);
   c.features.forEach(f=>{if(f.uses)f.usesLeft=maxUses(c,f);});
   c.spellcasting.spells.forEach(s=>{if(s.uses)s.usesLeft=+s.uses;}); /* incl. 🌅 dawn & 🌙 */
-  c.activeBuffs=[];c.concentration=null;c.wildSurge=null; /* temporary effects end */
   const gone=dismissConcSummons(c);
   const cr=celestialResilience(c); /* after temp HP reset: the rest ends, then the patron's gift arrives */
   touch();renderTab();toast("☀️ Long rest complete!"+(gone?" ("+gone+" summon"+(gone>1?"s":"")+" dismissed)":"")+(cr?" ☀️ "+cr+" temp HP (Celestial Resilience).":""));}
@@ -4237,9 +4241,31 @@ function createAttackFromItem(c,it){const w=it.weapon||{};
   c.attacks.push(atk);
   toast("⚔️ Attack added — Main tab"+(atk.ammoId?" (🏹 linked)":""));}
 function filterItems(q){q=q.toLowerCase();$$("#itemList .li").forEach(el=>el.style.display=el.dataset.nm.includes(q)?"":"none");}
-function qtyDelta(i,d){const it=cur().inventory.items[i];it.qty=Math.max(0,(+it.qty||1)+d);
-  if(it.qty===0&&confirm("Remove "+it.name+"?")){cur().inventory.items.splice(i,1);}else if(it.qty===0)it.qty=1;
+function qtyDelta(i,d){const c=cur(),it=c.inventory.items[i];if(!it)return;
+  it.qty=Math.max(0,itemQty(it)+d);
+  /* at zero you may remove it; keeping it leaves 0 (an empty quiver is still a quiver) */
+  if(it.qty===0&&d<0&&confirm("Remove "+it.name+"?")){const msg=deleteItemAt(c,i);if(msg)toast(msg,6000);}
   touch();renderTab();}
+/* Removes an item and everything that pointed at it, so nothing is left linked to a ghost:
+   ammo links are cleared (the attack stays, without counting), a weapon's own attack is removed
+   if you agree (otherwise it becomes a standalone attack), and "ask"-buff targets on it are dropped. */
+function deleteItemAt(c,i,dropAttack){const it=c.inventory.items[i];if(!it)return "";
+  const key=x=>x&&(x===it.id||x===it.name);
+  c.inventory.items.splice(i,1);
+  /* another item with the same name still answers to name links */
+  const twin=c.inventory.items.some(o=>o.name===it.name);
+  const notes=[];
+  const own=c.attacks.filter(a=>key(a.itemId)&&!(twin&&a.itemId===it.name));
+  if(own.length){
+    const drop=dropAttack!==undefined?dropAttack:confirm("Also remove the attack "+own.map(a=>a.name).join(", ")+" made from "+it.name+"?\n(Cancel keeps it as a standalone attack.)");
+    if(drop){c.attacks=c.attacks.filter(a=>!own.includes(a));notes.push(own.length+" attack"+(own.length>1?"s":"")+" removed");}
+    else{own.forEach(a=>delete a.itemId);notes.push("its attack is now standalone");}}
+  let am=0;c.attacks.forEach(a=>{if(key(a.ammoId)&&!(twin&&a.ammoId===it.name)){delete a.ammoId;am++;}});
+  if(am)notes.push(am+" attack"+(am>1?"s":"")+" no longer use"+(am>1?"":"s")+" it as ammo");
+  let bt=0;Object.keys(c.buffTargets||{}).forEach(k=>{const o=c.buffTargets[k];if(o&&o.k==="item"&&o.id===it.id){delete c.buffTargets[k];bt++;}});
+  if(bt)notes.push(bt+" buff"+(bt>1?"s":"")+" lost "+(bt>1?"their":"its")+" target (switch "+(bt>1?"them":"it")+" off and on to pick another)");
+  return "🗑️ "+esc(it.name)+" deleted"+(notes.length?" — "+notes.join("; ")+".":".");}
+function deleteItemFromEditor(i){const c=cur();const msg=deleteItemAt(c,i);touch();closeModal();renderTab();if(msg)toast(msg,6000);}
 function itCatUI(){const v=$("#it_cat").value;
   $("#it_armorBox").style.display=v==="Armor"?"":"none";
   $("#it_weaponBox").style.display=v==="Weapon"?"":"none";}
@@ -4251,7 +4277,7 @@ function editItem(i){const inv=cur().inventory;
    <div class="grid3">
     <div><label>Category</label><select id="it_cat" onchange="itCatUI()">${ITEM_CATS.map(k=>`<option ${it.cat===k?"selected":""}>${k}</option>`).join("")}</select></div>
     <div><label>Magic bonus (+N)</label><input id="it_magic" type="number" value="${it.magic||0}"></div>
-    <div><label>Qty</label><input id="it_qty" type="number" min="1" value="${it.qty||1}"></div></div>
+    <div><label>Qty</label><input id="it_qty" type="number" min="0" value="${itemQty(it)}"></div></div>
    <div class="spacer"></div>
    <div id="it_armorBox" style="display:${it.cat==="Armor"?"":"none"}">
     <div class="grid3">
@@ -4281,12 +4307,12 @@ function editItem(i){const inv=cur().inventory;
    <div class="spacer"></div><label>Description</label><textarea id="it_desc">${esc(it.desc||"")}</textarea>
    <div class="spacer"></div><label>Notes</label><input id="it_notes" value="${esc(it.notes||"")}">
    <div class="spacer"></div><div class="row">
-   ${i>=0?`<button class="btn danger" onclick="cur().inventory.items.splice(${i},1);touch();closeModal();renderTab()">Delete</button>`:""}
+   ${i>=0?`<button class="btn danger" onclick="deleteItemFromEditor(${i})">Delete</button>`:""}
    <button class="btn" onclick="saveItem(${i})">Save</button></div>`);}
 function saveItem(i){const inv=cur().inventory;
   const old=i>=0?inv.items[i]:{};
   const cat=$("#it_cat").value;
-  const it={id:old.id||uid(),name:$("#it_name").value.trim()||"Item",cat,qty:Math.max(1,+$("#it_qty").value||1),
+  const it={id:old.id||uid(),name:$("#it_name").value.trim()||"Item",cat,qty:$("#it_qty").value.trim()===""?1:Math.max(0,Math.floor(+$("#it_qty").value||0)),
    magic:+$("#it_magic").value||0,needsAttune:$("#it_att").checked,
    weight:+$("#it_w").value||0,cost:$("#it_cost").value.trim(),
    equipped:old.equipped||false,attuned:old.attuned||false,
@@ -5090,7 +5116,7 @@ function renderItemResults(){const q=browserFilter.q.toLowerCase();
 function addSrdItem(name){const it=SRD.items.find(x=>x.name===name);if(!it)return;
   const inv=cur().inventory;
   const ex=inv.items.find(x=>x.name===it.name);
-  if(ex){ex.qty=(+ex.qty||1)+1;}
+  if(ex){ex.qty=itemQty(ex)+1;}
   else{const ni={id:uid(),name:it.name,qty:1,weight:it.weight||0,cost:it.cost||"",equipped:false,attuned:false,desc:it.desc||"",notes:"",attunement:it.attunement};
     if(it.cat==="Weapon"&&it.weapon){ni.cat="Weapon";ni.weapon={...it.weapon};}
     if((it.cat==="Armor"||it.cat==="Shield")&&it.armor!==undefined){ni.cat=it.cat;ni.armor=it.armor?{...it.armor}:undefined;}
@@ -6724,6 +6750,54 @@ function runSelfTests(){
       damagePrompt();$("#dmgN").value="4";$("#dmgSkip").checked=true;dmgApply();eq(c.dontAsk.dmgDetails,true,"don't ask again remembered");
     }finally{openModal=keepO;closeModal=keepC;real.closeModal();}});
 
+  /* ---- v39 small fixes ---- */
+  t("item counts: missing qty is one, 0 is none (weight, + after empty)",()=>{
+    eq(itemQty({}),1);eq(itemQty({qty:0}),0);eq(itemQty({qty:"3"}),3);eq(itemQty({qty:-2}),0);eq(itemQty({qty:"x"}),1);
+    const c=mk(x=>{x.inventory.items.push({id:"q",name:"Quiver of arrows",cat:"Ammo",qty:0,weight:1,effects:[]},{id:"r",name:"Rope",weight:10,effects:[]});});
+    eq(encumbrance(c).w,10,"empty quiver weighs nothing, rope without qty counts once");
+    qtyDelta(0,1);eq(c.inventory.items[0].qty,1,"+ from 0 gives 1, not 2");});
+  t("qty to 0: keeping the item leaves 0, removing it cleans its links",()=>{
+    const c=mk(x=>{x.inventory.items.push({id:"am",name:"Arrows",cat:"Ammo",qty:1,effects:[]});
+      x.attacks.push({name:"Longbow",ability:"dex",kind:"ranged",ammoId:"am",dmgParts:[{d:"1d8",t:"piercing"}]});});
+    window.confirm=()=>false;try{qtyDelta(0,-1);}finally{window.confirm=()=>true;}
+    eq(c.inventory.items.length,1);eq(c.inventory.items[0].qty,0,"kept at 0");
+    qtyDelta(0,-1);eq(c.inventory.items.length,0,"removed");eq(c.attacks[0].ammoId,undefined,"ammo link cleared");eq(c.attacks.length,1,"the bow stays");});
+  t("deleting an item removes or frees its attack and drops buff targets on it",()=>{
+    const c=mk(x=>{x.inventory.items.push({id:"ax",name:"Axe",cat:"Weapon",qty:1,equipped:true,weapon:{parts:[{d:"1d8",t:"slashing"}],kind:"melee"},effects:[]},
+        {id:"sw",name:"Sword",cat:"Weapon",qty:1,equipped:true,weapon:{parts:[{d:"1d8",t:"slashing"}],kind:"melee"},effects:[]});
+      x.attacks.push({name:"Axe",ability:"str",kind:"melee",itemId:"ax",dmgParts:[{d:"1d8",t:"slashing"}]},
+        {name:"Sword",ability:"str",kind:"melee",itemId:"Sword",dmgParts:[{d:"1d8",t:"slashing"}]});
+      x.buffTargets={"Magic Weapon":{k:"item",id:"ax"},"Other":{k:"item",id:"zz"}};});
+    const m1=deleteItemAt(c,0,true);ok(/1 attack removed/.test(m1),m1);ok(/lost its target/.test(m1),m1);
+    eq(c.attacks.map(a=>a.name).join(),"Sword");eq(Object.keys(c.buffTargets).join(),"Other");
+    deleteItemAt(c,0,false);eq(c.attacks.length,1,"kept as standalone");eq(c.attacks[0].itemId,undefined,"old name link cleared too");});
+  t("a same-named twin keeps name links",()=>{
+    const c=mk(x=>{x.inventory.items.push({id:"a1",name:"Arrows",cat:"Ammo",qty:5,effects:[]},{id:"a2",name:"Arrows",cat:"Ammo",qty:5,effects:[]});
+      x.attacks.push({name:"Bow",ability:"dex",kind:"ranged",ammoId:"Arrows",dmgParts:[{d:"1d8",t:"piercing"}]});});
+    deleteItemAt(c,0,true);eq(c.attacks[0].ammoId,"Arrows");});
+  t("item editor saves 0, blank means 1",()=>{
+    const keepO=openModal,keepC=closeModal;openModal=real.openModal;closeModal=real.closeModal;
+    try{const c=mk(x=>{x.inventory.items.push({id:"am",name:"Arrows",cat:"Ammo",qty:7,effects:[]});});
+      editItem(0);$("#it_qty").value="0";saveItem(0);eq(c.inventory.items[0].qty,0);
+      editItem(0);$("#it_qty").value="";saveItem(0);eq(c.inventory.items[0].qty,1);
+    }finally{openModal=keepO;closeModal=keepC;real.closeModal();}});
+  t("starting skills: the box you just ticked is the one undone",()=>{
+    const keepO=openModal;openModal=real.openModal;
+    try{const c=mk(x=>{x.classes=[{name:"Fighter",level:1}];});nwSkillPick(c);
+      const b=$$("#nwSkills input");b[3].checked=true;nwSkillLimit(2,b[3]);b[0].checked=true;nwSkillLimit(2,b[0]);
+      b[5].checked=true;nwSkillLimit(2,b[5]);
+      eq(b.filter(x=>x.checked).map(x=>x.value).join(),[b[0].value,b[3].value].join(),"5 refused, 0 and 3 kept");
+    }finally{openModal=keepO;real.closeModal();}});
+  t("print with pop-ups blocked shows a message instead of crashing",()=>{
+    const keep=window.open;window.open=()=>null;let msg="";const kt=toast;toast=m=>{msg=m;};
+    try{mk();printSheet();ok(/blocked/.test(msg),msg);}finally{window.open=keep;toast=kt;}});
+  t("concentration DC: 10 or half, capped at 30 in 2024 only",()=>{
+    eq(concDC({edition:"2014"},9),10);eq(concDC({edition:"2014"},44),22);
+    eq(concDC({edition:"2014"},80),40);eq(concDC({edition:"2024"},80),30);});
+  t("long rest forgets the targets of the buffs it ends",()=>{
+    const c=mk(x=>{x.activeBuffs=["Magic Weapon"];x.buffTargets={"Magic Weapon":{k:"item",id:"ax"}};});
+    longRest();eq(JSON.stringify(c.buffTargets),"{}");eq(c.activeBuffs.length,0);});
+
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;
@@ -6761,6 +6835,6 @@ function runSelfTests(){
 </script>
 </body>
 </html>
-<!-- Grimoire v38 -->
+<!-- Grimoire v39 -->
 
 
