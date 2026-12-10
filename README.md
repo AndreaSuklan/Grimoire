@@ -56,6 +56,13 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v49 — every official spell
+
+- **The spell library and the level-up spell picker now list every official spell outside the free SRD** (380 more: 206 for 2014, 174 for 2024), with its level, school, class lists and book, alongside the SRD spells. Each shows its book tag and a 📖 link to read it.
+- **Adding one puts a "paste text" placeholder on your sheet**: name, level and school are filled in; tap ⋮ → Edit to paste the rest from your book. The book filter (My books / one book) works on them too.
+- A spell reprinted in the 2024 rules shows only once, in your edition's version. A spell that exists only in the other edition is offered too, tagged with its edition.
+- Spells granted by a feat, race or feature (e.g. Magic Initiate) now find their level even for non-SRD spells, and even before the SRD library is downloaded.
+
 ### New in v48 — 2024 origins by the 2024 rules
 
 - **2024 backgrounds raise their own three abilities** (Acolyte: Intelligence, Wisdom, Charisma): +2 to one and +1 to another, or +1 to all three. Picking the same ability twice is refused. A background from an older book still lets you choose any abilities.
