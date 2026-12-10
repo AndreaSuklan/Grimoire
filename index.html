@@ -1183,7 +1183,8 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   sc.pact.max=Math.max(0,+sc.pact.max||0);
   sc.pact.used=Math.max(0,Math.min(sc.pact.max,+sc.pact.used||0));
   sc.spells=_arr(sc.spells,[]).filter(x=>x&&x.name);
-  sc.spells.forEach(x=>x.level=Math.max(0,Math.min(9,+x.level||0)));
+  {const seen=new Set();sc.spells.forEach(x=>{x.level=Math.max(0,Math.min(9,+x.level||0));
+    if(typeof x.id!=="string"||!x.id||seen.has(x.id))x.id=uid();seen.add(x.id);});} /* stable ids, unique even in a hand-copied file */
   /* inventory */
   const inv=c.inventory=_obj(c.inventory,{});
   inv.items=_arr(inv.items,[]).filter(it=>it&&it.name);
@@ -1198,6 +1199,10 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   c.notes=typeof c.notes==="string"?c.notes:"";
   c.activeBuffs=_arr(c.activeBuffs,[]);
   c.customBuffs=_arr(c.customBuffs,[]).filter(b=>b&&b.name);
+  {const taken=new Set(BUFFS.map(b=>b.name.toLowerCase())); /* a custom buff can't share a name: buffs are found by name */
+   c.customBuffs.forEach(b=>{b.name=String(b.name).trim()||"Buff";let nm=b.name,k=2;
+     while(taken.has(nm.toLowerCase()))nm=b.name+" ("+(k++)+")";
+     taken.add(nm.toLowerCase());b.name=nm;});}
   c.customBuffs.forEach(b=>{b.fx=Array.isArray(b.fx)?b.fx:[];
     b.ic=safeIcon(b.ic);
     if(b.dmgDice!==undefined){const d=String(b.dmgDice||"").replace(/\s+/g,""); /* old "Weapon damage dice" field → an ordinary dice effect */
@@ -1217,6 +1222,16 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
     p.hpMax=Math.max(1,+p.hpMax||1);
     p.hpCur=Math.max(0,Math.min(p.hpMax,Number.isFinite(+p.hpCur)?+p.hpCur:p.hpMax));
     p.attacks=_arr(p.attacks,[]).filter(a=>a&&a.name);});
+  /* v40: links by name become links by id (spellRef → spell id, granted spells/summons → feature id) */
+  {const spl=sc.spells,ids=new Set(spl.map(x=>x.id));
+   const toId=r=>{if(typeof r!=="string"||!r||ids.has(r))return r;const m=spl.find(x=>x.name===r);return m?m.id:r;};
+   (c.attacks||[]).forEach(a=>{if(a&&a.spellRef)a.spellRef=toId(a.spellRef);});
+   (c.heals||[]).forEach(h=>{if(h&&h.spellRef)h.spellRef=toId(h.spellRef);});
+   const fIds=new Set(c.features.map(f=>f.id));
+   const fid=(id,name)=>{if(typeof id==="string"&&fIds.has(id))return id;
+     const m=name?c.features.filter(f=>f.name===name):[];return m.length===1?m[0].id:undefined;}; /* ambiguous names stay unlinked */
+   spl.forEach(x=>{if(x.fromFeat!==undefined||x.fromFeature){const v=fid(x.fromFeat,x.fromFeature);if(v)x.fromFeat=v;else delete x.fromFeat;}});
+   c.companions.forEach(p=>{if(p.srcFeat!==undefined||p.src){const v=fid(p.srcFeat,p.src);if(v)p.srcFeat=v;else delete p.srcFeat;}});}
   c.plan=_obj(c.plan,{});
   c.encVariant=!!c.encVariant;
   c.houseRules=!!c.houseRules;if(!c.houseRules)delete c.houseRules;
@@ -1920,7 +1935,7 @@ function explainAttack(i,lvl,cast){const c=cur();const a=c.attacks[i];if(!a)retu
   const ws=surgeNow(c);
   const rageNoStr=buffOn(c,"Rage")&&atkCtx(a,c).ab!=="str"&&isWeaponAtk(a);
   const ft=linkedFeature(c,a);const fi=ft?c.features.indexOf(ft):-1;const fu=featUsesTxt(c,ft);
-  const hi=ft?featHealIndex(c,ft):isSpellAtk(a)&&a.spellRef?spellHealIndex(c,a.spellRef):-1;
+  const hi=ft?featHealIndex(c,ft):isSpellAtk(a)&&a.spellRef?spellHealIndex(c,linkedSpell(c,a)):-1;
   const scales=isSpellAtk(a)&&plan.base>0&&((a.dmgParts||[]).some(p=>p.up)||+a.upRays>0);
   const lvPills=scales?`<div class="filter-pills" style="margin-top:6px">${Array.from({length:10-plan.base},(_,k)=>plan.base+k).map(l=>
     `<button class="pill ${l===plan.lvl?"on":""}" onclick="explainAttack(${i},${l})">Lv ${l}</button>`).join("")}</div>
@@ -2365,9 +2380,9 @@ function addSubclassSpells(c){ /* oath/domain spells -> always prepared, from th
           if(!have.always){have.always=true;have.prepared=true;have.fromSubclass=k.name;have.wasPicked=true;n++;}
           continue;}
         const s=lib.find(x=>x.name.toLowerCase()===nm.toLowerCase());
-        if(s){c.spellcasting.spells.push({name:s.name,level:s.level,school:s.school,time:s.time,range:s.range,components:s.components,
+        if(s){c.spellcasting.spells.push({id:uid(),name:s.name,level:s.level,school:s.school,time:s.time,range:s.range,components:s.components,
           duration:s.duration,conc:s.conc,ritual:s.ritual,prepared:true,always:true,desc:s.desc,higher:s.higher,source:"srd",fromSubclass:k.name});n++;}
-        else{c.spellcasting.spells.push({name:nm,level:NON_SRD_SPELL_LEVEL[nm.toLowerCase()]??1,school:"",time:"",range:"",components:"",
+        else{c.spellcasting.spells.push({id:uid(),name:nm,level:NON_SRD_SPELL_LEVEL[nm.toLowerCase()]??1,school:"",time:"",range:"",components:"",
           duration:"",conc:false,ritual:false,prepared:true,always:true,desc:SPELL_PH,higher:"",source:"custom",ph:true,fromSubclass:k.name});n++;}}}}
   return n;}
 /* Subclass spells the app added that your current subclass/choice no longer grants (e.g. after changing your Land) */
@@ -2605,7 +2620,7 @@ function renderMain(){const c=cur();const pb=profBonus(c);
     <div class="section-head"><h2 style="margin:0">🔆 Active effects</h2>
       ${c.concentration?`<button class="pill on" onclick="dropConcentration()" title="tap to drop">🧠 ${esc(c.concentration)} ✕</button>`:'<span class="dim">buffs & concentration</span>'}</div>
     <div class="cond-grid">${allBuffs(c).map(b=>`<button class="pill ${buffOn(c,b.name)?"on":""}" title="${esc(b.note||"")}" onclick="toggleBuff('${jstr(b.name)}')">${esc(b.ic||"🔆")} ${esc(b.name)}</button>`).join("")}
-      <button class="pill" onclick="editCustomBuff(-1)">＋ Custom</button></div>
+      <button class="pill" onclick="editCustomBuff(-1)">＋ Custom</button>${(c.customBuffs||[]).length?`<button class="pill" onclick="customBuffsModal()" title="edit or delete your custom buffs">✏️ Edit custom</button>`:""}</div>
     ${(c.activeBuffs||[]).length?`<div class="dim" style="margin-top:6px">${c.activeBuffs.map(bn=>{const b=allBuffs(c).find(x=>x.name===bn);const tg=(c.buffTargets||{})[bn];return b?esc(b.name)+(tg?" → "+esc(scopeLabel(c,tg)):"")+(b.note?": "+esc(b.note):""):"";}).filter(Boolean).join(" · ")}</div>`:""}
   </div>
 
@@ -2747,7 +2762,7 @@ function guessFeatureHeal(c,f){const txt=String(f.desc||"");
   if(/heal\w*[^.]*increase|both the damage and the healing/i.test(txt)){const tiers=guessTiers(txt);if(tiers.length)h.tiers=tiers;}
   return h;}
 function guessSpellHeal(c,s){const txt=String(s.desc||"")+"\n"+String(s.higher||"");
-  const h={name:s.name,amt:"",spellRef:s.name,spellLevel:+s.level||undefined,_guessed:true};
+  const h={name:s.name,amt:"",spellRef:spellKey(s),spellLevel:+s.level||undefined,_guessed:true};
   const m=/regains?\s+(?:a number of )?(?:hit points equal to )?(\d+d\d+)/i.exec(txt);
   if(m)h.amt=m[1]+(/\+\s*your spellcasting ability modifier|plus your spellcasting ability modifier/i.test(txt)&&c.spellcasting.ability?"+"+c.spellcasting.ability:"");
   const up=/(?:healing|hit points)[^.]*increases? by (\d+d\d+) for each (?:spell )?slot level above/i.exec(txt);if(up)h.up=up[1];
@@ -2759,7 +2774,7 @@ function setupFeatureHeal(fi){const c=cur();const f=c.features[fi];if(!f)return;
   const hi=featHealIndex(c,f);if(hi>=0){editHeal(hi);return;}
   _healDraft=guessFeatureHeal(c,f);editHeal(-1);}
 function setupSpellHeal(si){const c=cur();const s=c.spellcasting.spells[si];if(!s)return;
-  const hi=spellHealIndex(c,s.name);if(hi>=0){editHeal(hi);return;}
+  const hi=spellHealIndex(c,s);if(hi>=0){editHeal(hi);return;}
   _healDraft=guessSpellHeal(c,s);editHeal(-1);}
 /* After Use on a feature: show what it does (attack first, its healing inside the same window) */
 function openFeatureUse(c,f){const ai=featAttackIndex(c,f),hi=featHealIndex(c,f);
@@ -2771,7 +2786,7 @@ function featLinkLines(c,f){const ai=featAttackIndex(c,f),hi=featHealIndex(c,f);
   if(hi>=0)h+=`<div style="color:var(--green);cursor:pointer;margin-top:2px" title="Healing: tap for the breakdown" onclick="event.stopPropagation();explainHeal(${hi})">💚 ${healLabel(c,c.heals[hi])}</div>`;
   return h;}
 /* ---- healing math ---- */
-function linkedHealSpell(c,h){return h&&h.spellRef?((c.spellcasting||{}).spells||[]).find(s=>s.name===h.spellRef)||null:null;}
+function linkedHealSpell(c,h){return h&&h.spellRef?spellByRef(c,h.spellRef):null;}
 function healSpellLevel(c,h){const s=linkedHealSpell(c,h);return Math.max(0,Math.min(9,Math.floor(s?(+s.level||0):(+h.spellLevel||0))));}
 /* add n dice of size S: grows a matching die already in the expression ("1d4+wis" + 1d4 → "2d4+wis"), else appends */
 function growDice(expr,up,n){if(!up||!(n>0))return expr;const u=DIE_RE.exec(up);if(!u)return expr;
@@ -2832,15 +2847,16 @@ function rollHeal(hi,lvl){const c=cur();const h=c.heals[hi];if(!h)return 0;
 let _healDraft=null;
 function editHeal(i){const c=cur();const h=i>=0?c.heals[i]:(_healDraft||{name:"",amt:""});const guessed=i<0&&_healDraft&&_healDraft._guessed;_healDraft=null;
   const feats=c.features||[],spells=(c.spellcasting.spells||[]);
-  const link=h.featId?"f:"+h.featId:h.spellRef?"s:"+h.spellRef:"";
-  const lost=link&&!(h.featId?featById(c,h.featId):spells.some(s=>s.name===h.spellRef));
+  const hsp=h.spellRef?spellByRef(c,h.spellRef):null;
+  const link=h.featId?"f:"+h.featId:hsp?"s:"+spellKey(hsp):h.spellRef?"s:?":"";
+  const lost=link&&!(h.featId?featById(c,h.featId):hsp);
   openModal(`<h2>${i>=0?"Edit":"New"} healing ${XBTN}</h2>
    ${guessed?`<p class="dim" style="margin-top:0">✨ Filled in from the text — check the amount and the scaling before saving.</p>`:""}
    <label>Name</label><input id="hlName" value="${esc(h.name)}"><div class="spacer"></div>
    <label>Linked to</label><select id="hlLink" onchange="healEdShow()"><option value="">Not linked</option>
     ${feats.length?`<optgroup label="Features (Use spends its uses)">${feats.map(f=>`<option value="f:${esc(featKey(f))}" ${link==="f:"+f.id?"selected":""}>${esc(f.name)}</option>`).join("")}</optgroup>`:""}
-    ${spells.length?`<optgroup label="Spells (Cast spends a slot)">${spells.map(s=>`<option value="s:${esc(s.name)}" data-lv="${+s.level||0}" ${link==="s:"+s.name?"selected":""}>${esc(s.name)} (${s.level?"lv "+s.level:"cantrip"})</option>`).join("")}</optgroup>`:""}
-    ${lost?`<option value="" selected>⚠️ ${esc(h.featId?"its feature":h.spellRef)} — no longer on your sheet</option>`:""}</select>
+    ${spells.length?`<optgroup label="Spells (Cast spends a slot)">${spells.map(s=>`<option value="s:${esc(spellKey(s))}" data-lv="${+s.level||0}" ${link==="s:"+s.id?"selected":""}>${esc(s.name)} (${s.level?"lv "+s.level:"cantrip"})</option>`).join("")}</optgroup>`:""}
+    ${lost?`<option value="" selected>⚠️ ${esc(h.featId?"its feature":"its spell")} — no longer on your sheet</option>`:""}</select>
    <div class="spacer"></div>
    <div class="grid2">
     <div><label>Amount</label><input id="hlAmt" value="${esc(h.amt||"")}" placeholder="1d10, 1d4+wis, level*5…"></div>
@@ -2865,9 +2881,9 @@ function saveHeal(i){const c=cur();const old=i>=0?c.heals[i]:{};
   const v=$("#hlLink").value;
   if(v.startsWith("f:")){const f=featById(c,v.slice(2));if(f){const o=featHealIndex(c,f);
       if(o>=0&&o!==i){toast("⚠️ "+esc(f.name)+" already has a healing entry — edit that one instead");return;}h.featId=f.id;}}
-  else if(v.startsWith("s:")){const s=(c.spellcasting.spells||[]).find(x=>x.name===v.slice(2));if(s){const o=spellHealIndex(c,s.name);
+  else if(v.startsWith("s:")){const s=(c.spellcasting.spells||[]).find(x=>x.id===v.slice(2));if(s){const o=spellHealIndex(c,s);
       if(o>=0&&o!==i){toast("⚠️ "+esc(s.name)+" already has a healing entry — edit that one instead");return;}
-      h.spellRef=s.name;if(+s.level>0)h.spellLevel=+s.level;}}
+      h.spellRef=spellKey(s);if(+s.level>0)h.spellLevel=+s.level;}}
   else if(old.spellLevel&&!v&&old.spellRef===undefined)h.spellLevel=old.spellLevel; /* kept from a removed spell */
   if(h.spellRef||h.spellLevel){const u=$("#hlUp").value.trim();
     if(u){if(DIE_RE.test(u))h.up=u.replace(/\s+/g,"");else toast("⚠️ Upcast dice must look like 1d8 — ignored “"+esc(u)+"”",4500);}}
@@ -3005,8 +3021,9 @@ function compSave(i){const c=cur();
   const p={id:old.id||uid(),name:$("#cp_name").value.trim()||"Companion",
     kind:$("#cp_kind").value,conc:$("#cp_conc").checked,
     ac:+$("#cp_ac").value||10,hpMax:mx,hpCur:Math.min(old.hpCur??mx,mx),
-    init:+$("#cp_init").value||0,active:old.active!==false,src:old.src,
+    init:+$("#cp_init").value||0,active:old.active!==false,src:old.src,srcFeat:old.srcFeat,
     speed:+$("#cp_speed").value||30,notes:$("#cp_notes").value.trim(),attacks};
+  if(i>=0&&old.conc&&c.concentration===old.name&&old.name!==p.name)c.concentration=p.name;
   i>=0?c.companions[i]=p:c.companions.push(p);
   touch();closeModal();setTab("comp");}
 function ammoItem(c,a){if(!a.ammoId)return null;
@@ -3087,16 +3104,24 @@ function atkCtx(a,c){c=c||cur();const dt=[...new Set((a.dmgParts||[]).flatMap(p=
     ctx.school=sp&&sp.school?String(sp.school).toLowerCase().trim():null;}
   if(isAbilityAtk(a))ctx.roll=!isSaveAtk(a)&&!isAutoAtk(a); /* "any attack damage" (Hex) needs a hit: attack rolls only */
   return ctx;}
-function linkedSpell(c,a){
-  return isSpellAtk(a)&&a.spellRef?((c.spellcasting||{}).spells||[]).find(s=>s.name===a.spellRef)||null:null;}
-function linkedAttackIndex(c,spellName){return (c.attacks||[]).findIndex(a=>isSpellAtk(a)&&a.spellRef===spellName);}
+/* Spells have stable ids (s.id, given lazily like features). Attacks and healing link to a spell with
+   spellRef = the spell's id. A spellRef that matches no id is read as a spell name: saves from before v40
+   are converted on load, and an orphaned link re-attaches if a spell of that name comes back. */
+function spellKey(s){if(!s.id)s.id=uid();return s.id;}
+function spellByRef(c,ref){if(!ref)return null;const l=((c&&c.spellcasting)||{}).spells||[];
+  return l.find(s=>s.id===ref)||l.find(s=>s.name===ref)||null;}
+function refIsSpell(c,ref,s){return !!ref&&!!s&&spellByRef(c,ref)===s;}
+function linkedSpell(c,a){return isSpellAtk(a)&&a.spellRef?spellByRef(c,a.spellRef):null;}
+function linkedAttackIndex(c,s){if(!s)return -1;if(typeof s==="string")s=spellByRef(c,s);
+  return s?(c.attacks||[]).findIndex(a=>isSpellAtk(a)&&refIsSpell(c,a.spellRef,s)):-1;}
 /* features get their id lazily too: some code paths push features without one */
 function featKey(f){if(!f.id)f.id=uid();return f.id;}
 function featById(c,id){return id?(c.features||[]).find(f=>f.id===id)||null:null;}
 function linkedFeature(c,x){return x&&x.featId?featById(c,x.featId):null;}
 function featAttackIndex(c,f){return f&&f.id?(c.attacks||[]).findIndex(a=>isAbilityAtk(a)&&a.featId===f.id):-1;}
 function featHealIndex(c,f){return f&&f.id?(c.heals||[]).findIndex(h=>h.featId===f.id):-1;}
-function spellHealIndex(c,spellName){return (c.heals||[]).findIndex(h=>h.spellRef===spellName);}
+function spellHealIndex(c,s){if(!s)return -1;if(typeof s==="string")s=spellByRef(c,s);
+  return s?(c.heals||[]).findIndex(h=>refIsSpell(c,h.spellRef,s)):-1;}
 /* "2/3 ☀️" for a linked feature that has uses ("" when it is at will) */
 function featUsesTxt(c,f){const mx=maxUses(c,f);if(!f||!mx)return "";
   return (f.usesLeft??mx)+"/"+mx+" "+(f.recharge==="short"?"🌙":f.recharge==="short1"?"🌙+1":"☀️");}
@@ -3405,14 +3430,32 @@ function editCustomBuff(i){const c=cur();
 </div>
    <div class="dim" style="margin-top:3px">Extra damage dice (Hex, Enlarge…): add a damage bonus above with a dice value such as 1d6.</div>
    <div class="spacer"></div><div class="row">
-   ${i>=0?`<button class="btn danger" onclick="cur().customBuffs.splice(${i},1);touch();closeModal();renderTab()">Delete</button>`:""}
+   ${i>=0?`<button class="btn danger" onclick="deleteCustomBuff(${i})">Delete</button>`:""}
    <button class="btn" onclick="saveCustomBuff(${i})">Save</button></div>`);}
+/* Custom buffs: pick one to edit or delete */
+function customBuffsModal(){const c=cur();const l=c.customBuffs||[];
+  if(!l.length){editCustomBuff(-1);return;}
+  openModal(`<h2>🔆 Your custom buffs ${XBTN}</h2>
+   ${l.map((b,i)=>`<button class="btn ghost" style="width:100%;margin-bottom:6px;text-align:left" onclick="editCustomBuff(${i})">${esc(b.ic||"🔆")} ${esc(b.name)}${buffOn(c,b.name)?' <span class="dim">· active</span>':""}</button>`).join("")}
+   <div class="spacer"></div><button class="btn" style="width:100%" onclick="editCustomBuff(-1)">＋ New custom buff</button>`);}
+/* A buff that goes away (deleted) or changes name takes its active state, target and concentration with it. */
+function renameBuffRefs(c,from,to){
+  c.activeBuffs=(c.activeBuffs||[]).map(x=>x===from?to:x).filter(Boolean);
+  if(c.buffTargets&&c.buffTargets[from]){if(to)c.buffTargets[to]=c.buffTargets[from];delete c.buffTargets[from];}
+  if(c.concentration===from)c.concentration=to||null;}
+function deleteCustomBuff(i){const c=cur();const b=c.customBuffs[i];if(!b)return;
+  c.customBuffs.splice(i,1);renameBuffRefs(c,b.name,null);touch();closeModal();renderTab();toast("🗑️ "+esc(b.name)+" deleted");}
 function saveCustomBuff(i){const c=cur();
   const on=$$(".cb_on").filter(x=>x.checked).map(x=>x.value);
   const d20d=$("#cb_d20").value.trim();
-  const b={name:$("#cb_name").value.trim()||"Buff",ic:"🔆",note:$("#cb_note").value.trim(),
+  const old=i>=0?c.customBuffs[i]:{};
+  const b={name:$("#cb_name").value.trim()||"Buff",ic:safeIcon(old.ic)||"🔆",note:$("#cb_note").value.trim(),
     conc:$("#cb_conc").checked,fx:fxCollect(),
     d20:d20d&&on.length?{on,dice:d20d}:null};
+  const clash=allBuffs(c).find(x=>x!==old&&x.name.toLowerCase()===b.name.toLowerCase());
+  if(clash){toast("⚠️ There is already a buff called "+esc(clash.name)+" — pick another name");return;}
+  if(i>=0&&old.name!==b.name)renameBuffRefs(c,old.name,b.name);
+  if(i>=0&&old.conc&&!b.conc&&c.concentration===b.name)c.concentration=null; /* no longer a concentration buff */
   i>=0?c.customBuffs[i]=b:c.customBuffs.push(b);
   touch();closeModal();renderTab();}
 /* ---- resistances / immunities / vulnerabilities ---- */
@@ -3637,7 +3680,7 @@ function editAttack(i){const c=cur();const a=i>=0?c.attacks[i]:(_atkDraft||ATK_N
      <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px"><input type="checkbox" id="atkUseCast" ${a.useCasting?"checked":""} onchange="atkKindShow()"> Use my spellcasting stats (${esc(String(c.spellcasting.ability||"").toUpperCase())}, proficient — same as the Spells tab)</label>
      <div class="spacer"></div>
      <div class="grid2">
-      <div><label>Spell on the Spells tab</label><select id="atkSpellRef" onchange="atkKindShow()"><option value="">Not linked</option>${spells.map(s=>`<option value="${esc(s.name)}" ${a.spellRef===s.name?"selected":""}>${esc(s.name)} (${s.level?"lv "+s.level:"cantrip"})</option>`).join("")}${a.spellRef&&!spells.some(s=>s.name===a.spellRef)?`<option value="" selected>⚠️ ${esc(a.spellRef)} — no longer on the Spells tab</option>`:""}</select></div>
+      <div><label>Spell on the Spells tab</label><select id="atkSpellRef" onchange="atkKindShow()"><option value="">Not linked</option>${spells.map(s=>`<option value="${esc(spellKey(s))}" ${linkedSpell(c,a)===s?"selected":""}>${esc(s.name)} (${s.level?"lv "+s.level:"cantrip"})</option>`).join("")}${a.spellRef&&!linkedSpell(c,a)?`<option value="" selected>⚠️ its spell — no longer on the Spells tab</option>`:""}</select></div>
       <div class="atkSpLvBox"><label>Spell level</label><select id="atkSpLv">${[0,1,2,3,4,5,6,7,8,9].map(l=>`<option value="${l}" ${(+a.spellLevel||0)===l?"selected":""}>${l===0?"Cantrip":l}</option>`).join("")}</select></div></div>
      <div class="spacer"></div></div>
      <label>Resolved by</label><select id="atkSave" onchange="atkKindShow()">
@@ -3741,10 +3784,10 @@ function saveAttack(i){const c=cur();
     a.dmgParts.forEach(p=>delete p.up);}
   else if(a.kind==="spell"){
     if($("#atkUseCast").checked){a.useCasting=true;a.ability=c.spellcasting.ability||a.ability;a.proficient=true;}
-    const ref=$("#atkSpellRef").value;const s=ref?(c.spellcasting.spells||[]).find(x=>x.name===ref):null;
-    if(s){const other=linkedAttackIndex(c,s.name);
+    const ref=$("#atkSpellRef").value;const s=ref?(c.spellcasting.spells||[]).find(x=>x.id===ref):null;
+    if(s){const other=linkedAttackIndex(c,s);
       if(other>=0&&other!==i){toast("⚠️ "+esc(s.name)+" already has an attack — edit that one instead");return;}
-      a.spellRef=s.name;}
+      a.spellRef=spellKey(s);}
     a.spellLevel=s?(+s.level||0):Math.max(0,Math.min(9,+$("#atkSpLv").value||0)); /* fallback if the spell is removed later */
     if(a.spellLevel>0){const ur=Math.max(0,Math.min(10,Math.floor(+$("#atkUpRays").value||0)));if(ur)a.upRays=ur;}
     else{const cs=$("#atkCantrip").value;if(cs==="dice"||cs==="rays")a.cantripScale=cs;
@@ -3859,9 +3902,9 @@ function renderSpells(){const c=cur();const sc=c.spellcasting;const pb=profBonus
         <div class="li-head" onclick="this.parentElement.classList.toggle('open')">
           ${lv>0&&!s.always&&!s.fromItem?`<input type="checkbox" ${s.prepared?"checked":""} onclick="event.stopPropagation()" onchange="setPrepared(${i},this.checked)" title="Prepared">`:""}
           <div class="li-title">${esc(s.name)}${refLinkHtml(spellRefUrl(c,s))} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${s.always?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">always</span>':""}${s.ph&&s.desc===SPELL_PH?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">paste text</span>':""}${s.fromItem?`<span class="tag c">🎁 ${esc(s.fromItem)}</span>`:""}${s.fromFeature?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="granted by a feature">📜 ${esc(s.fromFeature)}</span>`:""}
-            <div class="li-sub">${esc(s.time||"")}${s.range?" · "+esc(s.range):""}${s.uses?` · ${s.usesLeft??s.uses}/${s.uses} uses ${s.recharge==="dawn"?"🌅":s.recharge==="short"?"🌙":"☀️"}`:""}${spellAttackLine(c,s)}${spellHealIndex(c,s.name)>=0?`<div style="color:var(--green);cursor:pointer;margin-top:2px" onclick="event.stopPropagation();explainHeal(${spellHealIndex(c,s.name)})">💚 ${healLabel(c,c.heals[spellHealIndex(c,s.name)])}</div>`:""}</div></div>
+            <div class="li-sub">${esc(s.time||"")}${s.range?" · "+esc(s.range):""}${s.uses?` · ${s.usesLeft??s.uses}/${s.uses} uses ${s.recharge==="dawn"?"🌅":s.recharge==="short"?"🌙":"☀️"}`:""}${spellAttackLine(c,s)}${spellHealIndex(c,s)>=0?`<div style="color:var(--green);cursor:pointer;margin-top:2px" onclick="event.stopPropagation();explainHeal(${spellHealIndex(c,s)})">💚 ${healLabel(c,c.heals[spellHealIndex(c,s)])}</div>`:""}</div></div>
           ${s.uses?`<button class="btn small" onclick="event.stopPropagation();castItemSpell(${i})">Cast</button>`
-            :lv>0?`<button class="btn small" onclick="event.stopPropagation();${linkedAttackIndex(c,s.name)>=0||spellHealIndex(c,s.name)>=0?`castSpellAttack(${i})`:`castSpell(${lv},${s.conc?`'${jstr(s.name)}'`:"null"})`}">Cast</button>`:""}
+            :lv>0?`<button class="btn small" onclick="event.stopPropagation();${linkedAttackIndex(c,s)>=0||spellHealIndex(c,s)>=0?`castSpellAttack(${i})`:`castSpell(${lv},${s.conc?`'${jstr(s.name)}'`:"null"})`}">Cast</button>`:""}
           <button class="iconbtn" onclick="event.stopPropagation();spellMenu(${i})">⋮</button></div>
         <div class="li-body">
           <div class="dim">${esc(s.school||"")} · ${esc(s.components||"")}${s.duration?" · "+esc(s.duration):""}</div>
@@ -4005,14 +4048,14 @@ function applySpellPick(){const c=cur();
   let n=0;
   names.forEach(nm=>{const s=(spellsFor(c)||[]).find(x=>x.name===nm);
     if(s&&!c.spellcasting.spells.some(x=>x.name===nm)){
-      c.spellcasting.spells.push({name:s.name,level:s.level,school:s.school,time:s.time,range:s.range,components:s.components,
+      c.spellcasting.spells.push({id:uid(),name:s.name,level:s.level,school:s.school,time:s.time,range:s.range,components:s.components,
         duration:s.duration,conc:s.conc,ritual:s.ritual,prepared:true,desc:s.desc,higher:s.higher,source:"srd"});n++;}});
   touch();if(n)toast("✨ "+n+" spell"+(n>1?"s":"")+" added");qNext();}
-function spellMenu(i){const c=cur();const s=c.spellcasting.spells[i];const ai=linkedAttackIndex(c,s.name);
+function spellMenu(i){const c=cur();const s=c.spellcasting.spells[i];const ai=linkedAttackIndex(c,s);
   openModal(`<h2>${esc(s.name)} ${XBTN}</h2>
     <button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="closeModal();editCustomSpell(${i})">✏️ Edit</button>
     <button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="closeModal();setupSpellAttack(${i})">⚔️ ${ai>=0?"Edit attack":"Set up attack (damage, save, upcast…)"}</button>
-    <button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="closeModal();setupSpellHeal(${i})">💚 ${spellHealIndex(c,s.name)>=0?"Edit healing":"Set up healing (amount, upcast…)"}</button>
+    <button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="closeModal();setupSpellHeal(${i})">💚 ${spellHealIndex(c,s)>=0?"Edit healing":"Set up healing (amount, upcast…)"}</button>
     <button class="btn danger" style="width:100%" onclick="removeSpell(${i})">🗑️ Remove</button>`);}
 /* "Applies to: <spell>" follows a renamed spell — in features, items, custom buffs and the active buff targets. */
 function renameSpellScopes(c,from,to){
@@ -4023,17 +4066,17 @@ function renameSpellScopes(c,from,to){
   Object.values(c.buffTargets||{}).forEach(o=>{if(o.k==="spell"&&o.name===from)o.name=to;});}
 /* Removing a spell keeps its attack on Main (you may still want it) but unlinks it; its level is kept for upcasting. */
 function removeSpell(i){const c=cur();const s=c.spellcasting.spells[i];if(!s)return;
-  let n=0;(c.attacks||[]).forEach(a=>{if(isSpellAtk(a)&&a.spellRef===s.name){a.spellLevel=+s.level||0;delete a.spellRef;n++;}});
-  (c.heals||[]).forEach(h=>{if(h.spellRef===s.name){if(+s.level>0)h.spellLevel=+s.level;delete h.spellRef;n++;}});
+  let n=0;(c.attacks||[]).forEach(a=>{if(isSpellAtk(a)&&refIsSpell(c,a.spellRef,s)){a.spellLevel=+s.level||0;delete a.spellRef;n++;}});
+  (c.heals||[]).forEach(h=>{if(refIsSpell(c,h.spellRef,s)){if(+s.level>0)h.spellLevel=+s.level;delete h.spellRef;n++;}});
   c.spellcasting.spells.splice(i,1);touch();closeModal();renderTab();
   if(n)toast("🗑️ "+esc(s.name)+" removed — its attack stays on Main (no longer linked)",4000);}
 /* One-line summary of a spell's attack, shown inside the spell card on the Spells tab. */
 /* The spell's attack in its subtitle (visible while the card is closed); tap it for the full breakdown. */
-function spellAttackLine(c,s){const ai=linkedAttackIndex(c,s.name);if(ai<0)return "";const a=c.attacks[ai];
+function spellAttackLine(c,s){const ai=linkedAttackIndex(c,s);if(ai<0)return "";const a=c.attacks[ai];
   const dmg=attackDmgLabel(c,a,true);
   return `<div style="color:var(--accent2);cursor:pointer;margin-top:2px" title="Attack: tap for to hit / DC and damage" onclick="event.stopPropagation();explainAttack(${ai})">⚔️ ${esc(attackHitLabel(c,a))}${dmg?" · "+dmg:""}${isSaveAtk(a)&&a.onSave==="half"?" · half on save":""}</div>`;}
 function setupSpellAttack(i){const c=cur();const s=c.spellcasting.spells[i];if(!s)return;
-  const ai=linkedAttackIndex(c,s.name);
+  const ai=linkedAttackIndex(c,s);
   if(ai>=0){editAttack(ai);return;}
   _atkDraft=guessSpellAttack(c,s);editAttack(-1);}
 /* Best guess at a spell's attack from its text (SRD prose has no structured damage). Always shown in the editor
@@ -4042,7 +4085,7 @@ const NUM_WORDS={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,
 function guessSpellAttack(c,s){
   const txt=String(s.desc||"")+"\n"+String(s.higher||"");const lv=+s.level||0;
   const a={name:s.name,kind:"spell",ability:c.spellcasting.ability||"cha",proficient:true,useCasting:true,addAbility:false,
-    magic:0,bonusMisc:0,dmgParts:[],notes:"",spellRef:s.name,spellLevel:lv,_guessed:true};
+    magic:0,bonusMisc:0,dmgParts:[],notes:"",spellRef:spellKey(s),spellLevel:lv,_guessed:true};
   const sv=/\b(strength|dexterity|constitution|intelligence|wisdom|charisma) saving throw/i.exec(txt);
   if(sv)a.save=sv[1].slice(0,3).toLowerCase();
   if(a.save)a.onSave=/half as much damage|half damage|damage is halved/i.test(txt)?"half":"none";
@@ -4067,7 +4110,7 @@ function guessSpellAttack(c,s){
 /* Cast on a spell that has an attack: pick the slot level (the damage scales with it), spend it, then show the
    attack at that level. Cancelling (or declining to drop concentration) spends nothing. */
 function castSpellAttack(si){const c=cur();const s=c.spellcasting.spells[si];if(!s)return;const sc=c.spellcasting;const lv=+s.level||0;
-  const ai=linkedAttackIndex(c,s.name),hi=spellHealIndex(c,s.name);if((ai<0&&hi<0)||lv<1){castSpell(lv,s.conc?s.name:null);return;}
+  const ai=linkedAttackIndex(c,s),hi=spellHealIndex(c,s);if((ai<0&&hi<0)||lv<1){castSpell(lv,s.conc?s.name:null);return;}
   const what=l=>[ai>=0?attackDmgLabel(c,c.attacks[ai],true,l)||"no damage set":"",hi>=0?"💚 "+healLabel(c,c.heals[hi],l):""].filter(Boolean).join(" · ");
   const opts=[];
   for(let l=lv;l<=9;l++){const sl=sc.slots[l];if(sl&&sl.max-sl.used>0)opts.push(`<button class="btn ghost" style="width:100%;margin-bottom:6px" onclick="castAttackAt(${si},${l},false)">Level ${l} slot <span class="dim">· ${sl.max-sl.used} left · ${what(l)}</span></button>`);}
@@ -4080,7 +4123,7 @@ function castAttackAt(si,l,pact){const c=cur();const s=c.spellcasting.spells[si]
   else{const sl=sc.slots[l];if(!sl||sl.max-sl.used<=0||l<(+s.level||0)){toast("⚠️ No level "+l+" slot left");return;}sl.used++;}
   if(s.conc)setConcentration(s.name);
   touch();renderTab();
-  const ai=linkedAttackIndex(c,s.name),hi=spellHealIndex(c,s.name);
+  const ai=linkedAttackIndex(c,s),hi=spellHealIndex(c,s);
   if(ai>=0)explainAttack(ai,l,true);else if(hi>=0)explainHeal(hi,l,true);else closeModal();
   toast(`✨ ${esc(s.name)} cast with a level ${l} ${pact?"pact ":""}slot${s.conc?" · 🧠 concentrating":""}`);}
 function editSlots(){const c=cur();const sc=c.spellcasting;
@@ -4151,18 +4194,25 @@ function saveCustomSpell(i){const sc=cur().spellcasting;
    uses:uses||undefined,recharge:uses?$("#cs_rech").value:undefined,
    prepared:i>=0?old.prepared:true,desc:$("#cs_desc").value,higher:$("#cs_higher").value.trim(),source:old.source||"custom"};
   if(uses)s.usesLeft=Math.min(old.usesLeft??uses,uses);
-  if(i>=0&&old.name!==s.name&&sc.spells.some((x,j)=>j!==i&&x.name===s.name)){toast("⚠️ You already have a spell called "+esc(s.name));return;}
-  if(i>=0&&old.name&&old.name!==s.name) /* renaming keeps its attack linked */
-    {(cur().attacks||[]).forEach(a=>{if(isSpellAtk(a)&&a.spellRef===old.name)a.spellRef=s.name;});
-     (cur().heals||[]).forEach(h=>{if(h.spellRef===old.name)h.spellRef=s.name;});renameSpellScopes(cur(),old.name,s.name);}
-  (cur().heals||[]).forEach(h=>{if(h.spellRef===s.name){if(+s.level>0)h.spellLevel=+s.level;else{delete h.spellLevel;delete h.up;}}});
-  (cur().attacks||[]).forEach(a=>{if(isSpellAtk(a)&&a.spellRef===s.name)a.spellLevel=s.level;}); /* keep the fallback level in step */
-  i>=0?sc.spells[i]=s:sc.spells.push(s);touch();closeModal();renderTab();}
+  if(sc.spells.some((x,j)=>j!==i&&x.name.toLowerCase()===s.name.toLowerCase())){toast("⚠️ You already have a spell called "+esc(s.name));return;}
+  /* editing keeps who the spell is and where it came from: links, the feature or subclass that granted it */
+  s.id=i>=0?spellKey(old):uid();
+  ["fromFeature","fromFeat","fromSubclass","wasPicked"].forEach(k=>{if(old[k]!==undefined)s[k]=old[k];});
+  if(old.ph&&s.desc===SPELL_PH)s.ph=true; /* still the placeholder text: keep offering to paste it */
+  const c=cur();
+  if(i>=0&&old.name&&old.name!==s.name){ /* attacks and healing follow the id; name-based things follow the rename */
+    (c.attacks||[]).concat(c.heals||[]).forEach(x=>{if(x.spellRef===old.name)x.spellRef=s.id;}); /* pre-id links */
+    renameSpellScopes(c,old.name,s.name);
+    if(c.concentration===old.name)c.concentration=s.name;}
+  i>=0?sc.spells[i]=s:sc.spells.push(s);
+  (c.heals||[]).forEach(h=>{if(refIsSpell(c,h.spellRef,s)){if(+s.level>0)h.spellLevel=+s.level;else{delete h.spellLevel;delete h.up;}}});
+  (c.attacks||[]).forEach(a=>{if(isSpellAtk(a)&&refIsSpell(c,a.spellRef,s))a.spellLevel=s.level;}); /* keep the fallback level in step */
+  touch();closeModal();renderTab();}
 function castItemSpell(i){const s=cur().spellcasting.spells[i];const mx=+s.uses||0;
   if(s.conc&&concentrationBlocked(s.name))return; /* declined: no use is spent */
   if((s.usesLeft??mx)<=0){toast("No uses left — recovers "+(s.recharge==="dawn"?"🌅 at dawn":s.recharge==="short"?"🌙 on a short rest":"☀️ on a long rest"));return;}
   s.usesLeft=(s.usesLeft??mx)-1;if(s.conc)setConcentration(s.name);touch();renderTab();
-  {const ai=linkedAttackIndex(cur(),s.name),hi=spellHealIndex(cur(),s.name);if(ai>=0)explainAttack(ai,+s.level||0,true);else if(hi>=0)explainHeal(hi,+s.level||0,true);}
+  {const ai=linkedAttackIndex(cur(),s),hi=spellHealIndex(cur(),s);if(ai>=0)explainAttack(ai,+s.level||0,true);else if(hi>=0)explainHeal(hi,+s.level||0,true);}
   toast("✨ "+esc(s.name)+(s.fromItem?" ("+esc(s.fromItem)+")":"")+" — "+s.usesLeft+"/"+mx+" uses left");}
 
 /* ================== INVENTORY TAB ================== */
@@ -4543,12 +4593,12 @@ function grantSpells(i){const c=cur();const f=c.features[i];if(!f)return;
     const nm=gsName(entry);if(!nm)return;
     if(c.spellcasting.spells.some(x=>String(x.name).toLowerCase()===nm.toLowerCase()))return;
     const base=gsCustom(entry)?entry:lib.find(x=>String(x.name).toLowerCase()===nm.toLowerCase());
-    if(base){c.spellcasting.spells.push({name:base.name,level:+base.level||0,school:base.school||"",
+    if(base){c.spellcasting.spells.push({id:uid(),name:base.name,level:+base.level||0,school:base.school||"",
       time:base.time||"",range:base.range||"",components:base.components||"",duration:base.duration||"",
       conc:!!base.conc,ritual:!!base.ritual,desc:base.desc||"",higher:base.higher||"",
-      prepared:true,always:true,fromFeature:f.name,source:gsCustom(entry)?"custom":"srd"});added++;}
-    else{c.spellcasting.spells.push({name:nm,level:1,school:"",time:"",range:"",components:"",duration:"",
-      conc:false,ritual:false,prepared:true,always:true,fromFeature:f.name,source:"custom",
+      prepared:true,always:true,fromFeature:f.name,fromFeat:featKey(f),source:gsCustom(entry)?"custom":"srd"});added++;}
+    else{c.spellcasting.spells.push({id:uid(),name:nm,level:1,school:"",time:"",range:"",components:"",duration:"",
+      conc:false,ritual:false,prepared:true,always:true,fromFeature:f.name,fromFeat:featKey(f),source:"custom",
       desc:"Granted by "+f.name+". This spell isn't in the downloaded SRD library — tap ⋮ → Edit to fill in level and text."});stub++;}});
   touch();renderTab();
   toast((added+stub)?`✨ ${added+stub} spell${added+stub>1?"s":""} added as always prepared${stub?` — ${stub} need${stub>1?"":"s"} details filled in`:""}`
@@ -4559,7 +4609,7 @@ function summonFromFeature(i,j){const c=cur();const f=c.features[i];if(!f)return
   const mx=Math.max(1,+tpl.hpMax||1);
   const p={id:uid(),name:tpl.name,kind:COMP_KINDS[tpl.kind]?tpl.kind:"summon",
     ac:+tpl.ac||10,hpMax:mx,hpCur:mx,speed:+tpl.speed||30,init:+tpl.init||0,
-    conc:!!tpl.conc,active:true,src:f.name,notes:tpl.notes||"",
+    conc:!!tpl.conc,active:true,src:f.name,srcFeat:featKey(f),notes:tpl.notes||"",
     attacks:(tpl.attacks||[]).map(a=>({...a}))};
   c.companions.push(p);
   if(p.conc)setConcentration(p.name);
@@ -4574,16 +4624,18 @@ function toggleHidden(i){const c=cur();const f=c.features[i];if(!f)return;
   f.hidden=!f.hidden;if(f.hidden)f.fav=false;touch();renderTab();
   toast(f.hidden?"🙈 "+esc(f.name)+" hidden — its bonuses still apply"
                 :"👁 "+esc(f.name)+" back in the list");}
+/* granted spells and summons point at their feature by id; entries from before v40 without one match by name */
+function grantedBy(id,name,f){return id?id===f.id:!!name&&name===f.name;}
 function deleteFeature(i){const c=cur();const f=c.features[i];if(!f)return;
-  const sp=c.spellcasting.spells.filter(x=>x.fromFeature===f.name);
-  const co=(c.companions||[]).filter(x=>x.src===f.name);
+  const sp=c.spellcasting.spells.filter(x=>grantedBy(x.fromFeat,x.fromFeature,f));
+  const co=(c.companions||[]).filter(x=>grantedBy(x.srcFeat,x.src,f));
   let lk=0;(c.attacks||[]).concat(c.heals||[]).forEach(x=>{if(f.id&&x.featId===f.id){delete x.featId;lk++;}});
   if(lk)toast("🗑️ "+esc(f.name)+" removed — its attack / healing stays on Main (no longer linked)",4000);
   c.features.splice(i,1);
   if(sp.length&&confirm(`Also remove the ${sp.length} spell(s) this feature granted?`))
-    c.spellcasting.spells=c.spellcasting.spells.filter(x=>x.fromFeature!==f.name);
+    c.spellcasting.spells=c.spellcasting.spells.filter(x=>!sp.includes(x));
   if(co.length&&confirm(`Also remove the ${co.length} creature(s) it summoned?`))
-    c.companions=c.companions.filter(x=>x.src!==f.name);
+    c.companions=c.companions.filter(x=>!co.includes(x));
   touch();closeModal();renderTab();}
 function useFeature(i){const c=cur();const f=c.features[i];const mx=maxUses(c,f);
   if(isFeat(f,/^healing light$/i)&&mx>0){healingLightModal(i);return;}
@@ -4725,6 +4777,9 @@ function saveFeature(i){const c=cur();
     if(old.ph&&f.desc!==PH_TEXT)f.ph=undefined;else if(old.ph)f.ph=true;}
   const mx=maxUses(c,f);
   if(mx)f.usesLeft=i>=0?Math.min(c.features[i].usesLeft??mx,mx):mx;
+  if(i>=0){const old=c.features[i];if(old.name!==f.name){ /* the "granted by" labels follow a rename */
+    c.spellcasting.spells.forEach(x=>{if(grantedBy(x.fromFeat,x.fromFeature,old)){x.fromFeature=f.name;x.fromFeat=f.id;}});
+    (c.companions||[]).forEach(x=>{if(grantedBy(x.srcFeat,x.src,old)){x.src=f.name;x.srcFeat=f.id;}});}}
   i>=0?c.features[i]=f:c.features.push(f);
   _ftDraft=null;
   touch();closeModal();renderTab();}
@@ -6148,7 +6203,7 @@ function runSelfTests(){
     eq(C.autoHit,true);eq(C.rays,3);eq(C.upRays,1);eq(C.spellLevel,2);eq(C.dmgParts[0].up,"1d6");});
   t("guessing an attack from spell text (2014 and 2024 wording)",()=>{const c=wiz(5);
     const g=guessSpellAttack(c,fb);eq(g.save,"dex");eq(g.onSave,"half");eq(JSON.stringify(g.dmgParts),'[{"d":"8d6","t":"fire","up":"1d6"}]');
-    eq(g.useCasting,true);eq(g.spellRef,"Fireball");eq(g.spellLevel,3);
+    eq(g.useCasting,true);eq(g.spellRef,fb.id,"links by id");eq(g.spellLevel,3);
     const mm=guessSpellAttack(c,{name:"Magic Missile",level:1,desc:"You create three glowing darts of magical force. Each dart hits a creature of your choice that you can see within range. A dart deals 1d4 + 1 force damage to its target.",
       higher:"When you cast this spell using a spell slot of 2nd level or higher, the spell creates one more dart for each slot level above 1st."});
     eq(mm.autoHit,true);eq(mm.rays,3);eq(mm.upRays,1);eq(mm.dmgParts[0].d,"1d4+1");
@@ -6798,6 +6853,61 @@ function runSelfTests(){
     const c=mk(x=>{x.activeBuffs=["Magic Weapon"];x.buffTargets={"Magic Weapon":{k:"item",id:"ax"}};});
     longRest();eq(JSON.stringify(c.buffTargets),"{}");eq(c.activeBuffs.length,0);});
 
+  /* ---- v40 stable ids ---- */
+  t("old saves: spell links by name become links by id",()=>{
+    const m=migrate({...newCharacter(),spellcasting:{spells:[{name:"Fire Bolt",level:0},{name:"Cure Wounds",level:1,id:"dup"},{name:"Shield",level:1,id:"dup"}]},
+      attacks:[{name:"Fire Bolt",kind:"spell",spellRef:"Fire Bolt",dmgParts:[{d:"1d10",t:"fire"}]},{name:"Gone",kind:"spell",spellRef:"Lost Spell",dmgParts:[{d:"1d6",t:"fire"}]}],
+      heals:[{name:"Cure",amt:"1d8",spellRef:"Cure Wounds"}]});
+    const sp=m.spellcasting.spells;ok(sp.every(x=>x.id),"every spell has an id");ok(sp[1].id!==sp[2].id,"duplicate ids split");
+    eq(m.attacks[0].spellRef,sp[0].id);eq(m.heals[0].spellRef,sp[1].id);eq(m.attacks[1].spellRef,"Lost Spell","orphans keep the name");});
+  t("renaming a spell keeps its attack, healing, scopes and concentration",()=>{
+    const keepO=openModal;openModal=real.openModal;
+    try{const c=mk(x=>{x.spellcasting.spells.push({id:"s1",name:"Fire Bolt",level:0,source:"custom",desc:""});
+        x.attacks.push({name:"FB",kind:"spell",spellRef:"s1",dmgParts:[{d:"1d10",t:"fire"}]});
+        x.features.push({name:"Boost",effects:[{t:"dmg.spell",v:2,on:{k:"spell",name:"Fire Bolt"}}]});
+        x.concentration="Fire Bolt";});
+      editCustomSpell(0);$("#cs_name").value="Flame Bolt";saveCustomSpell(0);
+      const s=c.spellcasting.spells[0];eq(s.id,"s1","id kept");eq(linkedSpell(c,c.attacks[0]),s);
+      eq(c.features[0].effects[0].on.name,"Flame Bolt");eq(c.concentration,"Flame Bolt");
+    }finally{openModal=keepO;real.closeModal();}});
+  t("editing a granted spell keeps where it came from",()=>{
+    const keepO=openModal;openModal=real.openModal;
+    try{const c=mk(x=>{x.features.push({id:"f1",name:"Oath Spells",effects:[]});
+        x.spellcasting.spells.push({id:"s1",name:"Ensnaring Strike",level:1,always:true,prepared:true,source:"custom",ph:true,desc:SPELL_PH,fromSubclass:"Ranger",fromFeature:"Oath Spells",fromFeat:"f1"});});
+      editCustomSpell(0);saveCustomSpell(0);let s=c.spellcasting.spells[0];
+      eq(s.fromSubclass,"Ranger");eq(s.fromFeat,"f1");eq(s.ph,true,"still a placeholder");
+      editCustomSpell(0);$("#cs_desc").value="pasted text";saveCustomSpell(0);s=c.spellcasting.spells[0];
+      eq(s.ph,undefined,"text pasted");eq(s.fromSubclass,"Ranger");
+    }finally{openModal=keepO;real.closeModal();}});
+  t("a renamed feature still takes its granted spells and summons with it",()=>{
+    const keepO=openModal;openModal=real.openModal;
+    try{const c=mk(x=>{x.features.push({name:"Find Familiar",effects:[],grants:{spells:["Odd Spell"],summons:[{name:"Owl",kind:"familiar",ac:11,hpMax:1,attacks:[]}]}});});
+      grantSpells(0);summonFromFeature(0,0);
+      editFeature(0);$("#ft_name").value="Owl Friend";saveFeature(0);
+      eq(c.spellcasting.spells[0].fromFeature,"Owl Friend","label follows");eq(c.companions[0].src,"Owl Friend");
+      deleteFeature(0);eq(c.spellcasting.spells.length,0);eq(c.companions.length,0);
+    }finally{openModal=keepO;real.closeModal();}});
+  t("old saves: granted-by names become feature ids, ambiguous names stay unlinked",()=>{
+    const m=migrate({...newCharacter(),features:[{id:"a",name:"Boon"},{id:"b",name:"Twin"},{id:"c",name:"Twin"}],
+      spellcasting:{spells:[{name:"X",level:1,fromFeature:"Boon"},{name:"Y",level:1,fromFeature:"Twin"}]},companions:[{name:"Owl",src:"Boon"}]});
+    eq(m.spellcasting.spells[0].fromFeat,"a");eq(m.spellcasting.spells[1].fromFeat,undefined);eq(m.companions[0].srcFeat,"a");});
+  t("custom buffs: unique names, renames and deletes follow through",()=>{
+    const m=migrate({...newCharacter(),customBuffs:[{name:"Bless"},{name:"Mine"},{name:"mine"}]});
+    eq(m.customBuffs.map(b=>b.name).join("|"),"Bless (2)|Mine|mine (2)");
+    const keepO=openModal;openModal=real.openModal;
+    try{const c=mk(x=>{x.customBuffs=[{name:"Aura",ic:"🌀",conc:true,fx:[{t:"atk.all",v:1,on:{k:"ask",what:"weapon"}}]}];
+        x.activeBuffs=["Aura"];x.buffTargets={Aura:{k:"item",id:"w"}};x.concentration="Aura";});
+      editCustomBuff(0);$("#cb_name").value="Haste";saveCustomBuff(0);eq(c.customBuffs[0].name,"Aura","clash with a built-in refused");
+      editCustomBuff(0);$("#cb_name").value="Big Aura";saveCustomBuff(0);
+      eq(c.activeBuffs.join(),"Big Aura");eq(c.buffTargets["Big Aura"].id,"w");eq(c.concentration,"Big Aura");eq(c.customBuffs[0].ic,"🌀","icon kept");
+      deleteCustomBuff(0);eq(c.activeBuffs.length,0);eq(JSON.stringify(c.buffTargets),"{}");eq(c.concentration,null);
+    }finally{openModal=keepO;real.closeModal();}});
+  t("renaming a concentration summon keeps the concentration",()=>{
+    const keepO=openModal,kt=setTab;openModal=real.openModal;setTab=()=>{};
+    try{const c=mk(x=>{x.companions=[{id:"p",name:"Fey Spirit",kind:"summon",conc:true,hpMax:30,hpCur:30,attacks:[]}];x.concentration="Fey Spirit";});
+      compEditor(0);$("#cp_name").value="Pixie";compSave(0);eq(c.concentration,"Pixie");
+    }finally{openModal=keepO;setTab=kt;real.closeModal();}});
+
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;
@@ -6835,6 +6945,6 @@ function runSelfTests(){
 </script>
 </body>
 </html>
-<!-- Grimoire v39 -->
+<!-- Grimoire v40 -->
 
 
