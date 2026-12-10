@@ -102,7 +102,7 @@ function renderSpells(){const c=cur();const sc=c.spellcasting;const pb=profBonus
       ${grouped[lv].map(([s,i])=>`<div class="li" id="sp_${i}" data-k="s:${esc(s.name)}">
         <div class="li-head" onclick="this.parentElement.classList.toggle('open')">
           ${lv>0&&!s.always&&!s.fromItem?`<input type="checkbox" ${s.prepared?"checked":""} onclick="event.stopPropagation()" onchange="setPrepared(${i},this.checked)" title="Prepared">`:""}
-          <div class="li-title">${esc(s.name)}${refLinkHtml(spellRefUrl(c,s))} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${s.always?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">always</span>':""}${s.ph&&s.desc===SPELL_PH?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">paste text</span>':""}${s.fromItem?`<span class="tag c">🎁 ${esc(s.fromItem)}</span>`:""}${s.fromFeature?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="granted by a feature">📜 ${esc(s.fromFeature)}</span>`:""}
+          <div class="li-title">${esc(s.name)}${refLinkHtml(spellRefUrl(c,s))} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${s.always?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">always</span>':""}${s.ph&&isSpellPh(s.desc)?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">paste text</span>':""}${s.fromItem?`<span class="tag c">🎁 ${esc(s.fromItem)}</span>`:""}${s.fromFeature?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="granted by a feature">📜 ${esc(s.fromFeature)}</span>`:""}
             <div class="li-sub">${esc(s.time||"")}${s.range?" · "+esc(s.range):""}${s.uses?` · ${s.usesLeft??s.uses}/${s.uses} uses ${s.recharge==="dawn"?"🌅":s.recharge==="short"?"🌙":"☀️"}`:""}${spellAttackLine(c,s)}${spellHealIndex(c,s)>=0?`<div style="color:var(--green);cursor:pointer;margin-top:2px" onclick="event.stopPropagation();explainHeal(${spellHealIndex(c,s)})">💚 ${healLabel(c,c.heals[spellHealIndex(c,s)])}</div>`:""}</div></div>
           ${s.uses?`<button class="btn small" onclick="event.stopPropagation();castItemSpell(${i})">Cast</button>`
             :lv>0?`<button class="btn small" onclick="event.stopPropagation();${linkedAttackIndex(c,s)>=0||spellHealIndex(c,s)>=0?`castSpellAttack(${i})`:`castSpell(${lv},${s.conc?`'${jstr(s.name)}'`:"null"})`}">Cast</button>`:""}
@@ -198,7 +198,7 @@ function spellPickModal(cls,dS,dC,mode,maxLv){const c=cur();
    <p class="dim">${mode==="known"?"You can learn":"You can prepare"} <b>${dS}</b> new spell${dS===1?"":"s"}${dC?` and <b>${dC}</b> cantrip${dC===1?"":"s"}`:""} (suggested). Pick from the ${esc(cls)} list up to spell level ${mx}.</p>
    <div class="searchwrap"><input placeholder="🔍 Search…" oninput="spQ=this.value;debounced(renderSpellPick)">
    <div class="filter-pills" id="spkLv">${["all",0,...Array.from({length:mx},(_,i)=>i+1)].map(l=>`<button class="pill ${l==="all"?"on":""}" onclick="spLvF='${l}';$$('#spkLv .pill').forEach(p=>p.classList.remove('on'));this.classList.add('on');renderSpellPick()">${l==="all"?"All":l===0?"Cantrips":"Lv "+l}</button>`).join("")}</div></div>
-   <div style="margin-top:6px">${bookSelectHtml((spellsFor(c)||[]).map(s=>spellBook(c,s)),"mine","spBookF=this.value;renderSpellPick()")}</div>
+   <div style="margin-top:6px">${bookSelectHtml((spellLib(c)||[]).map(s=>spellBook(c,s)),"mine","spBookF=this.value;renderSpellPick()")}</div>
    <div id="spkList" data-cls="${esc(cls)}" data-mx="${mx}"></div>
    <div class="spacer"></div>
    <button class="btn" style="width:100%" onclick="applySpellPick()">Add selected (<span id="spkCnt">0</span>)</button>
@@ -208,7 +208,7 @@ function renderSpellPick(){const c=cur();const cls=$("#spkList").dataset.cls;
   const mx=Math.max(1,+$("#spkList").dataset.mx||maxSlotLv(c));const q=spQ.toLowerCase();
   const known=new Set(c.spellcasting.spells.map(s=>s.name));
   const why=classSpellFilter(c,cls);
-  const list=(spellsFor(c)||[]).filter(s=>
+  const list=(spellLib(c)||[]).filter(s=>
     s.level<=mx&&!known.has(s.name)&&
     /* oath/domain spells are added for free as always prepared, so they aren't offered as picks */
     ["base","expanded"].includes(why(s))&&
@@ -218,15 +218,14 @@ function renderSpellPick(){const c=cur();const cls=$("#spkList").dataset.cls;
    .sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name)).slice(0,200);
   $("#spkList").innerHTML=list.map(s=>`<label style="display:flex;align-items:center;gap:10px;padding:7px 4px;text-transform:none;font-size:15px;color:var(--txt);border-bottom:1px solid var(--line)">
     <input type="checkbox" class="spkBox" value="${esc(s.name)}" onchange="$('#spkCnt').textContent=$$('.spkBox').filter(b=>b.checked).length">
-    <span style="flex:1">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${spellReasonTag(why(s),cls)} ${bookTagHtml(spellBook(c,s))}</span>
+    <span style="flex:1">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${spellReasonTag(why(s),cls)} ${bookTagHtml(spellBook(c,s))}${s.ed&&s.ed!==c.edition?` <span class="tag">${s.ed}</span>`:""}${refLinkHtml(spellRefUrl(c,s))}</span>
     <span class="dim">${s.level===0?"cantrip":"lv "+s.level}</span></label>`).join("")||'<div class="empty">No matches</div>';}
 function applySpellPick(){const c=cur();
   const names=$$(".spkBox").filter(b=>b.checked).map(b=>b.value);
   let n=0;
-  names.forEach(nm=>{const s=(spellsFor(c)||[]).find(x=>x.name===nm);
+  names.forEach(nm=>{const s=(spellLib(c)||[]).find(x=>x.name===nm);
     if(s&&!c.spellcasting.spells.some(x=>x.name===nm)){
-      c.spellcasting.spells.push({id:uid(),name:s.name,level:s.level,school:s.school,time:s.time,range:s.range,components:s.components,
-        duration:s.duration,conc:s.conc,ritual:s.ritual,prepared:true,desc:s.desc,higher:s.higher,source:"srd"});n++;}});
+      c.spellcasting.spells.push(spellFromLib(s,{prepared:true}));n++;}});
   touch();if(n)toast("✨ "+n+" spell"+(n>1?"s":"")+" added");lvDone();}
 function spellMenu(i){const c=cur();const s=c.spellcasting.spells[i];const ai=linkedAttackIndex(c,s);
   openModal(`<h2>${esc(s.name)} ${XBTN}</h2>
@@ -375,7 +374,7 @@ function saveCustomSpell(i){const sc=cur().spellcasting;
   /* editing keeps who the spell is and where it came from: links, the feature or subclass that granted it */
   s.id=i>=0?spellKey(old):uid();
   ["fromFeature","fromFeat","fromSubclass","wasPicked"].forEach(k=>{if(old[k]!==undefined)s[k]=old[k];});
-  if(old.ph&&s.desc===SPELL_PH)s.ph=true; /* still the placeholder text: keep offering to paste it */
+  if(old.ph&&isSpellPh(s.desc))s.ph=true; /* still the placeholder text: keep offering to paste it */
   const c=cur();
   if(i>=0&&old.name&&old.name!==s.name){ /* attacks and healing follow the id; name-based things follow the rename */
     (c.attacks||[]).concat(c.heals||[]).forEach(x=>{if(x.spellRef===old.name)x.spellRef=s.id;}); /* pre-id links */

@@ -225,7 +225,7 @@ function exportSubTemplate(){
 let browserFilter={q:"",lv:"all",cls:"all"};
 let _dbT=null;function debounced(fn){clearTimeout(_dbT);_dbT=setTimeout(fn,140);} /* smooth typing over big lists */
 function openSpellBrowser(){
-  const lib=spellsFor(cur());
+  const lib=spellLib(cur());
   if(!lib){openModal(`<h2>Spell library ${XBTN}</h2><p class="dim">The SRD library for this edition isn't downloaded yet.</p>
     <span id="srdProgress" class="dim"></span><div class="spacer"></div>
     <button class="btn" style="width:100%" onclick="syncSrd().then(()=>{closeModal();openSpellBrowser()})">⬇️ Download SRD library</button>`);return;}
@@ -252,7 +252,7 @@ const OWN_BADGE={always:"✓ Always",prepared:"✓ Prepared",known:"✓ Known",i
 function renderSpellResults(){const q=browserFilter.q.toLowerCase();
   const c=cur(),cls=browserFilter.cls,ed=(c||{}).edition||"2014";
   const why=cls==="all"?()=>"base":classSpellFilter(cur(),cls);
-  const list=(spellsFor(cur())||[]).filter(s=>
+  const list=(spellLib(c)||[]).filter(s=>
     (browserFilter.lv==="all"||s.level===+browserFilter.lv)&&
     why(s)!==""&&
     (!browserFilter.hide||!spellOwnState(c,s))&&
@@ -266,19 +266,19 @@ function renderSpellResults(){const q=browserFilter.q.toLowerCase();
       html+=`<div class="dim" style="margin:12px 0 6px;font-weight:700;letter-spacing:.05em">${s.level===0?"CANTRIPS":"LEVEL "+s.level}</div>`;}
     html+=`<div class="li">
     <div class="li-head" onclick="this.parentElement.classList.toggle('open')">
-      <div class="li-title">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${cls==="all"?"":spellReasonTag(why(s),cls)} ${bookTagHtml(spellBook(c,s))}
+      <div class="li-title">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${cls==="all"?"":spellReasonTag(why(s),cls)} ${bookTagHtml(spellBook(c,s))}${s.ed&&s.ed!==ed?` <span class="tag">${s.ed}</span>`:""}${refLinkHtml(spellRefUrl(c,s))}
         <div class="li-sub">${s.level===0?"Cantrip":"Level "+s.level} · ${esc(s.school)}</div></div>
       ${(own=>own?`<span class="tag" style="color:var(--green);border-color:var(--green);white-space:nowrap" title="Already on your sheet">${OWN_BADGE[own]}</span>`
         :`<button class="btn small" onclick="event.stopPropagation();addSrdSpell('${jstr(s.name)}')">Add</button>`)(spellOwnState(c,s))}</div>
-    <div class="li-body"><div class="dim">${esc(s.time)} · ${esc(s.range)} · ${esc(s.components)} · ${esc(s.duration)}<br>${esc(spellBaseClasses(s,ed).join(", "))}</div>
-      <p>${esc(s.desc).replace(/\n+/g,"</p><p>")}</p>${s.higher?`<p><b>At higher levels.</b> ${esc(s.higher)}</p>`:""}</div>
+    <div class="li-body">${s.ph?`<div class="dim">${esc(spellBaseClasses(s,ed).join(", ")||"No class list")}</div><p class="dim">Not in the free SRD: tap 📖 to read it. Added to your sheet as a placeholder you can fill in.</p>`
+      :`<div class="dim">${esc(s.time)} · ${esc(s.range)} · ${esc(s.components)} · ${esc(s.duration)}<br>${esc(spellBaseClasses(s,ed).join(", "))}</div>
+      <p>${esc(s.desc).replace(/\n+/g,"</p><p>")}</p>${s.higher?`<p><b>At higher levels.</b> ${esc(s.higher)}</p>`:""}`}</div>
   </div>`;}
   $("#spResults").innerHTML=html||'<div class="empty">No matches</div>';}
-function addSrdSpell(name){const s=(spellsFor(cur())||[]).find(x=>x.name===name);if(!s)return;
+function addSrdSpell(name){const s=(spellLib(cur())||[]).find(x=>x.name===name);if(!s)return;
   const sc=cur().spellcasting;
   if(spellOwnState(cur(),s)){toast("Already on your sheet");return;}
-  sc.spells.push({name:s.name,level:s.level,school:s.school,time:s.time,range:s.range,components:s.components,
-    duration:s.duration,conc:s.conc,ritual:s.ritual,prepared:false,desc:s.desc,higher:s.higher,source:"srd"});
+  sc.spells.push(spellFromLib(s,{prepared:false}));
   touch();renderTab();if($("#spResults"))renderSpellResults();toast("✨ "+esc(s.name)+" added");}
 function openItemBrowser(){
   if(!SRD.items){openModal(`<h2>Item library ${XBTN}</h2><p class="dim">The SRD library isn't downloaded yet.</p>

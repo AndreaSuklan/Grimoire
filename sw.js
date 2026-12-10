@@ -1,10 +1,10 @@
 /* Grimoire service worker.
    HOW UPDATES WORK: bump CACHE_VERSION whenever you change any file,
    then reload the app twice (or close & reopen). */
-const CACHE_VERSION = "grimoire-v48";
+const CACHE_VERSION = "grimoire-v49";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
   // rules data, in the order index.html loads it
-  "./data/rules.js", "./data/sources.js", "./data/effects.js", "./data/subclasses.js", "./data/spells.js", "./data/links-5etools.js", "./data/origins.js", "./data/invocations.js",
+  "./data/rules.js", "./data/sources.js", "./data/effects.js", "./data/subclasses.js", "./data/spells.js", "./data/links-5etools.js", "./data/origins.js", "./data/invocations.js", "./data/spell-index.js",
   // app logic, same order
   "./js/core.js", "./js/engine.js", "./js/shell.js", "./js/levels.js", "./js/tab-main.js", "./js/tab-spells.js", "./js/tab-inventory.js", "./js/tab-features.js", "./js/srd.js"];
 

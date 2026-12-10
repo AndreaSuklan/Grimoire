@@ -1349,6 +1349,7 @@ function runSelfTests(){
   t("spell library: spells on the sheet show their state instead of Add; hide toggle; Add flips the badge",()=>{
     const keep=SRD.spells2014;const sp=(name,level)=>({name,level,school:"x",time:"",range:"",components:"",duration:"",conc:false,ritual:false,desc:"",higher:"",classes:["Wizard"]});
     SRD.spells2014=[sp("Light",0),sp("Shield",1),sp("Sleep",1),sp("Fly",3),sp("Haste",3),sp("Web",2)];
+    const keepOff=officialSpells;officialSpells=()=>[]; /* only the six library spells here (placeholders have their own test) */
     try{const c=mk(x=>{x.edition="2014";x.classes=[{name:"Wizard",subclass:"",level:5}];x.spellcasting.spells.push(
         {name:"light",level:0},{name:"Shield",level:1,prepared:true},{name:"Sleep",level:1,prepared:false},{name:"Fly",level:3,always:true},{name:"Haste",level:3,prepared:true,fromItem:"Wand"});});
       eq(["Light","Shield","Sleep","Fly","Haste","Web"].map(n=>spellOwnState(c,{name:n})).join(),"known,prepared,known,always,item,","states (case-insensitive)");
@@ -1359,7 +1360,7 @@ function runSelfTests(){
       browserFilter.hide=false;addSrdSpell("Web");eq(spellOwnState(c,{name:"Web"}),"known","added unprepared");
       ok(!/addSrdSpell\(/.test($("#spResults").innerHTML),"list re-rendered with the new badge");
       const n=c.spellcasting.spells.length;addSrdSpell("Web");eq(c.spellcasting.spells.length,n,"no duplicate");
-    }finally{real.closeModal();openModal=()=>{};SRD.spells2014=keep;}});
+    }finally{real.closeModal();openModal=()=>{};SRD.spells2014=keep;officialSpells=keepOff;}});
 
   /* ---- v33: spell lists for every subclass, choice-based lists, 📖 reference links ---- */
   t("subclass spell data: every list belongs to a catalog subclass and every spell is SRD or has a known level",()=>{
@@ -2126,6 +2127,38 @@ function runSelfTests(){
       const d=mk(x=>{x.edition="2014";x.race="Human (Variant)";});applyRace(d);while(_mq.length>1)_mq.shift();runQ();
       ok(/a feat of your choice/.test(document.body.innerHTML),"Variant Human: a feat");
     }finally{real.closeModal();openModal=()=>{};wtReset();}});
+
+  /* ---- official non-SRD spells as placeholders (v49) ---- */
+  t("spell index: official spells outside the SRD, facts only",()=>{
+    ok(SPELL_INDEX.length>=300,"all of them");ok(SPELL_INDEX.every(r=>SOURCES[r[3]]&&(r[4]==="2014"||r[4]==="2024")&&r[1]>=0&&r[1]<=9&&r.length===7),"shape");
+    ok(!SPELL_INDEX.some(r=>r[0]==="Fireball"),"SRD spells come from the library");
+    ok(SPELL_INDEX.some(r=>r[0]==="Toll the Dead"&&r[3]==="XGE")&&SPELL_INDEX.some(r=>r[0]==="Toll the Dead"&&r[3]==="XPHB"),"both editions");
+    ok(SPELL_SRD_NAMES["2024"].split("|").includes("Hex")&&!SPELL_SRD_NAMES["2014"].split("|").includes("Hex"),"Hex: SRD 5.2 only");});
+  t("official spells by edition: its own, plus older ones never reprinted",()=>{
+    const a=officialSpells("2014"),b=officialSpells("2024");
+    eq(a.find(s=>s.name==="Hex").book,"PHB");ok(!b.some(s=>s.name==="Hex"),"2024: Hex is in the SRD 5.2 library, not a placeholder");
+    eq(b.find(s=>s.name==="Toll the Dead").book,"XPHB");eq(b.filter(s=>s.name==="Toll the Dead").length,1,"one Toll the Dead for 2024");
+    const bb=b.find(s=>s.name==="Booming Blade");ok(bb&&bb.ed==="2014","a 2014 spell with no 2024 version is offered to 2024");
+    const tt=a.find(s=>s.name==="Toll the Dead");eq(tt.level,0);eq(tt.school,"Necromancy");ok(tt.classes.includes("Wizard")&&tt.ph);});
+  t("spell pickers: SRD library first, then placeholders with their class lists, book and 📖",()=>{wtReset();const keep=SRD.spells2014;
+    try{SRD.spells2014=[{name:"Fire Bolt",level:0,school:"Evocation",classes:["Wizard"],desc:"x"},{name:"Hex",level:1,school:"Enchantment",classes:["Warlock"],desc:"lib"}];
+      const c=mk(x=>{x.edition="2014";x.classes=[{name:"Wizard",subclass:"",level:1}];});
+      const L=spellLib(c);eq(L[0].name,"Fire Bolt");eq(L.filter(s=>s.name==="Hex").length,1,"the library's own copy wins");eq(L.find(s=>s.name==="Hex").desc,"lib");
+      eq(classSpellFilter(c,"Wizard")(L.find(s=>s.name==="Toll the Dead")),"base","class list from the index");
+      openModal=real.openModal;spellPickModal("Wizard",0,1,"known",1);
+      ok(/Toll the Dead/.test($("#spkList").innerHTML)&&/spells\.html#toll%20the%20dead_xge/.test($("#spkList").innerHTML),"offered with 📖");
+      $$(".spkBox").filter(b=>b.value==="Toll the Dead").forEach(b=>b.checked=true);applySpellPick();
+      const s=c.spellcasting.spells.find(x=>x.name==="Toll the Dead");ok(s&&s.ph&&s.desc===OFFICIAL_SPELL_PH,"placeholder on the sheet");
+      eq(s.level,0);eq(s.book,"XGE");eq(spellBook(c,s).id,"XGE");ok(/5e\.tools\/spells\.html#toll%20the%20dead_xge/.test(spellRefUrl(c,s)));
+    }finally{real.closeModal();openModal=()=>{};SRD.spells2014=keep;wtReset();}});
+  t("a granted official spell gets its real level even without the library",()=>{const keep=SRD.spells2014;
+    try{SRD.spells2014=null;const c=mk(x=>{x.edition="2014";x.features.push({id:"f1",name:"Gift",grants:{spells:["Toll the Dead","Made Up Spell"]},effects:[]});});
+      grantSpellsTo(c,c.features[0]);const t1=c.spellcasting.spells.find(x=>x.name==="Toll the Dead");
+      eq(t1.level,0);ok(t1.ph&&t1.always);eq(c.spellcasting.spells.find(x=>x.name==="Made Up Spell").level,1,"unknown: a stub as before");
+    }finally{SRD.spells2014=keep;}});
+  t("a spell's book survives load only when it is a known book",()=>{
+    const c=migrate({name:"S",abilities:{},classes:[{name:"Wizard",level:1}],spellcasting:{spells:[{name:"A",book:"XGE"},{name:"B",book:"NOPE"},{name:"C",book:{}}]}});
+    eq(c.spellcasting.spells.map(s=>s.book===undefined?"-":s.book).join(),"XGE,-,-");});
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;

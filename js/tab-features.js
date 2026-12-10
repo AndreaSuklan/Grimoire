@@ -111,7 +111,7 @@ const ftBack=()=>`<button class="iconbtn" title="Back to the feature" onclick="e
 /* ---- sub-menu: granted spells ---- */
 let _ftSpellQ="";
 function ftPickSpell(){ftCapture();_ftSpellQ="";
-  const lib=spellsFor(cur());
+  const lib=spellLib(cur());
   openModal(`<h2>Add a granted spell ${ftBack()}</h2>
    <p class="dim">Pick from the SRD library, or write a spell that isn't in it. Granted spells are added to the Spells tab as always prepared.</p>
    ${lib?`<div class="searchwrap"><input id="ftsq" placeholder="🔍 Search ${lib.length} spells…" oninput="_ftSpellQ=this.value;debounced(renderFtSpellPick)"></div>`
@@ -124,7 +124,7 @@ function ftPickSpell(){ftCapture();_ftSpellQ="";
   renderFtSpellPick();}
 function renderFtSpellPick(){
   const el=$("#ftSpellList");if(!el)return;
-  const lib=spellsFor(cur())||[];
+  const lib=spellLib(cur())||[];
   const q=_ftSpellQ.toLowerCase();
   const have=new Set((_ftDraft.grants.spells||[]).map(x=>gsName(x).toLowerCase()));
   const list=lib.filter(x=>!q||x.name.toLowerCase().includes(q))
@@ -215,7 +215,7 @@ function grantSpells(i){const c=cur();const f=c.features[i];if(!f)return;
 /* the spells a feature grants go on the sheet as always prepared (quietly: callers save and tell) */
 function grantSpellsTo(c,f){
   const names=((f.grants||{}).spells)||[];
-  const lib=spellsFor(c)||[];
+  const lib=spellLib(c)||officialSpells(c.edition); /* official non-SRD spells come with their level and book */
   let added=0,stub=0;
   names.forEach(entry=>{
     const nm=gsName(entry);if(!nm)return;
@@ -224,7 +224,7 @@ function grantSpellsTo(c,f){
     if(base){c.spellcasting.spells.push({id:uid(),name:base.name,level:+base.level||0,school:base.school||"",
       time:base.time||"",range:base.range||"",components:base.components||"",duration:base.duration||"",
       conc:!!base.conc,ritual:!!base.ritual,desc:base.desc||"",higher:base.higher||"",
-      prepared:true,always:true,fromFeature:f.name,fromFeat:featKey(f),source:gsCustom(entry)?"custom":"srd"});added++;}
+      prepared:true,always:true,fromFeature:f.name,fromFeat:featKey(f),source:gsCustom(entry)||base.ph?"custom":"srd",...(base.ph&&!gsCustom(entry)?{ph:true,book:base.book}:{})});added++;}
     else{c.spellcasting.spells.push({id:uid(),name:nm,level:1,school:"",time:"",range:"",components:"",duration:"",
       conc:false,ritual:false,prepared:true,always:true,fromFeature:f.name,fromFeat:featKey(f),source:"custom",
       desc:"Granted by "+f.name+". This spell isn't in the downloaded SRD library — tap ⋮ → Edit to fill in level and text."});stub++;}});

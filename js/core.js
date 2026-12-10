@@ -68,6 +68,28 @@ function expandedSpellNames(c,cls){const out=new Set();if(!c)return out;
     if(e.x)Object.values(e.x).flat().forEach(n=>out.add(n.toLowerCase()));
     if(e.xc&&SRD_CLASS_SPELLS_2014[e.xc])SRD_CLASS_SPELLS_2014[e.xc].split("|").forEach(n=>out.add(n.toLowerCase()));}
   return out;}
+/* ---- official spells outside the SRD (data/spell-index.js): offered as placeholders with a 📖 link ---- */
+const SPELL_SCHOOLS={A:"Abjuration",C:"Conjuration",D:"Divination",E:"Enchantment",V:"Evocation",I:"Illusion",N:"Necromancy",T:"Transmutation"};
+const OFFICIAL_SPELL_PH="This spell isn't in the free SRD: tap 📖 to read it, or ⋮ → Edit to paste it from your book.";
+const _offSp={};
+/* An edition's own non-SRD spells, plus the other edition's that have no version in it (2024 rules keep using
+   older spells that were never reprinted, and the other way round). */
+function officialSpells(ed){ed=ed==="2024"?"2024":"2014";if(_offSp[ed])return _offSp[ed];
+  const mine=new Set([...SPELL_INDEX.filter(r=>r[4]===ed).map(r=>r[0]),...SPELL_SRD_NAMES[ed].split("|")].map(n=>n.toLowerCase())),seen=new Set();
+  return _offSp[ed]=SPELL_INDEX.filter(r=>r[4]===ed||!mine.has(r[0].toLowerCase())).filter(r=>{const k=r[0].toLowerCase()+"|"+r[4];if(seen.has(k))return false;seen.add(k);return true;})
+    .map(r=>({name:r[0],level:+r[1]||0,school:SPELL_SCHOOLS[r[2]]||"",book:r[3],ed:r[4],classes:r[5]?r[5].split("|"):[],
+      conc:r[6].includes("c"),ritual:r[6].includes("r"),time:"",range:"",components:"",duration:"",desc:OFFICIAL_SPELL_PH,higher:"",ph:true}));}
+/* What the spell pickers offer: the downloaded SRD library, then every official spell it doesn't have (null without the library) */
+const _spLib=new WeakMap();
+function spellLib(c){const lib=spellsFor(c);if(!lib)return null;const ed=c&&c.edition==="2024"?"2024":"2014";
+  const hit=_spLib.get(lib);if(hit&&hit.ed===ed)return hit.all;
+  const have=new Set(lib.map(s=>String(s.name).toLowerCase()));
+  const all=lib.concat(officialSpells(ed).filter(s=>!have.has(s.name.toLowerCase())));
+  _spLib.set(lib,{ed,all});return all;}
+function isSpellPh(d){return d===SPELL_PH||d===OFFICIAL_SPELL_PH;}
+/* a library row as a spell on the sheet (placeholders keep their book and stay "paste text") */
+function spellFromLib(s,extra){return {id:uid(),name:s.name,level:+s.level||0,school:s.school||"",time:s.time||"",range:s.range||"",components:s.components||"",
+  duration:s.duration||"",conc:!!s.conc,ritual:!!s.ritual,desc:s.desc||"",higher:s.higher||"",source:s.ph?"custom":"srd",...(s.ph?{ph:true,book:s.book}:{}),...(extra||{})};}
 let _spSrc=null;
 function spellSourceIndex(){if(_spSrc)return _spSrc;const m=new Map();
   for(const [src,str] of Object.entries(SPELL_SOURCES_5ET))for(const n of str.split("|")){const k=n.toLowerCase();if(!m.has(k))m.set(k,[]);m.get(k).push(src);}
@@ -136,6 +158,7 @@ function subclassBook(ed,cls,name){ed=ed||"2014";const ns=normSub(name);if(!ns)r
   return m?bookRef(m[1],(SRD_SUBS[ed]||[]).includes(ns)):null;}
 /* A spell's book: the SRD library's spells are PHB (2014) or XPHB (2024); other official spells by name */
 function spellBook(c,s){const k=String((s&&s.name)||"").trim().toLowerCase(),ed=(c&&c.edition)||"2014";if(!k)return null;
+  if(s.book&&SOURCES[s.book])return bookRef(s.book,false); /* an official non-SRD spell offered or added from the index */
   const lib=spellsFor(c);
   if(lib?lib.some(x=>String(x.name).toLowerCase()===k):(ed!=="2024"&&srdClassIndex14().has(k)))return bookRef(ed==="2024"?"XPHB":"PHB",true);
   const srcs=spellSourceIndex().get(k);if(!srcs)return null;
@@ -729,7 +752,8 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   sc.pact.used=Math.max(0,Math.min(sc.pact.max,+sc.pact.used||0));
   sc.spells=_arr(sc.spells,[]).filter(x=>x&&x.name);
   {const seen=new Set();sc.spells.forEach(x=>{x.level=Math.max(0,Math.min(9,+x.level||0));
-    if(typeof x.id!=="string"||!x.id||seen.has(x.id))x.id=uid();seen.add(x.id);});} /* stable ids, unique even in a hand-copied file */
+    if(typeof x.id!=="string"||!x.id||seen.has(x.id))x.id=uid();seen.add(x.id);
+    if(x.book!==undefined&&!(typeof x.book==="string"&&SOURCES[x.book]))delete x.book;});} /* stable ids, unique even in a hand-copied file */
   /* inventory */
   const inv=c.inventory=_obj(c.inventory,{});
   inv.items=_arr(inv.items,[]).filter(it=>it&&it.name);
