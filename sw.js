@@ -2,7 +2,9 @@
    HOW UPDATES WORK: bump CACHE_VERSION whenever you change any file,
    then reload the app twice (or close & reopen). */
 const CACHE_VERSION = "grimoire-v41";
-const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
+  // rules data, in the order index.html loads it
+  "./data/rules.js", "./data/effects.js", "./data/subclasses.js", "./data/spells.js", "./data/links-5etools.js", "./data/origins.js"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE_VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

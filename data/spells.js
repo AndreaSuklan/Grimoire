@@ -1,0 +1,73 @@
+/* Grimoire data — Spell data: levels of non-SRD spells, the SRD 5.1 class spell lists.
+   Plain data, loaded by index.html before the app script (order matters: see the <script> tags). */
+"use strict";
+/* Spell level of every non-SRD subclass spell, so a placeholder lands in the right group */
+const NON_SRD_SPELL_LEVEL={
+  "pulse wave":3,
+  "phantasmal force":2,
+  "conjure barrage":3,
+  "yolande's regal presence":5,
+  "crusader's mantle":3,
+  "sapping sting":0,
+  "time ravage":9,
+  "aura of life":4,
+  "ravenous void":9,
+  "wrathful smite":1,
+  "dragon's breath":2,
+  "elemental weapon":3,
+  "gift of alacrity":1,
+  "tether essence":7,
+  "searing smite":1,
+  "feign death":3,
+  "summon beast":2,
+  "summon dragon":5,
+  "wristpocket":2,
+  "hunger of hadar":3,
+  "starry wisp":0,
+  "armor of agathys":1,
+  "arms of hadar":1,
+  "reality break":8,
+  "elementalism":0,
+  "destructive wave":5,
+  "magnify gravity":1,
+  "crown of madness":2,
+  "immovable object":2,
+  "summon construct":4,
+  "staggering smite":4,
+  "grasping vine":4,
+  "compelled duel":1,
+  "dark star":8,
+  "fount of moonlight":4,
+  "aura of purity":4,
+  "summon fey":3,
+  "charm monster":4,
+  "chromatic orb":1,
+  "aura of vitality":3,
+  "mind sliver":0,
+  "steel wind strike":5,
+  "summon aberration":4,
+  "gravity fissure":6,
+  "fortune's favor":2,
+  "temporal shunt":5,
+  "summon elemental":4,
+  "dissonant whispers":1,
+  "gravity sinkhole":4,
+  "ensnaring strike":1,
+  "summon celestial":5,
+  "circle of power":5,
+  "ray of sickness":1,
+  "banishing smite":5
+};
+/* 2014 SRD 5.1 class spell lists (base lists only — no domain/oath/circle/patron spells).
+   Open5e's dnd_class mixes in every subclass's spells, so 2014 class filters use this table instead.
+   Built from the 5e-bits SRD data and checked against the SRD 5.1 lists. */
+const SRD_CLASS_SPELLS_2014={
+ Bard:"Animal Friendship|Animal Messenger|Animate Objects|Arcane Sword|Awaken|Bane|Bestow Curse|Blindness/Deafness|Calm Emotions|Charm Person|Clairvoyance|Comprehend Languages|Compulsion|Confusion|Cure Wounds|Dancing Lights|Detect Magic|Detect Thoughts|Dimension Door|Disguise Self|Dispel Magic|Dominate Monster|Dominate Person|Dream|Enhance Ability|Enthrall|Etherealness|Eyebite|Faerie Fire|Fear|Feather Fall|Feeblemind|Find the Path|Forcecage|Foresight|Freedom of Movement|Geas|Glibness|Glyph of Warding|Greater Invisibility|Greater Restoration|Guards and Wards|Hallucinatory Terrain|Healing Word|Heat Metal|Heroism|Hideous Laughter|Hold Monster|Hold Person|Hypnotic Pattern|Identify|Illusory Script|Invisibility|Irresistible Dance|Knock|Legend Lore|Lesser Restoration|Light|Locate Animals or Plants|Locate Creature|Locate Object|Longstrider|Mage Hand|Magic Mouth|Magnificent Mansion|Major Image|Mass Cure Wounds|Mass Suggestion|Mending|Message|Mind Blank|Minor Illusion|Mirage Arcane|Mislead|Modify Memory|Nondetection|Planar Binding|Plant Growth|Polymorph|Power Word Kill|Power Word Stun|Prestidigitation|Programmed Illusion|Project Image|Raise Dead|Regenerate|Resurrection|Scrying|See Invisibility|Seeming|Sending|Shatter|Silence|Silent Image|Sleep|Speak with Animals|Speak with Dead|Speak with Plants|Stinking Cloud|Suggestion|Symbol|Teleport|Teleportation Circle|Thunderwave|Tiny Hut|Tongues|True Polymorph|True Seeing|True Strike|Unseen Servant|Vicious Mockery|Zone of Truth",
+ Cleric:"Aid|Animate Dead|Antimagic Field|Astral Projection|Augury|Bane|Banishment|Beacon of Hope|Bestow Curse|Blade Barrier|Bless|Blindness/Deafness|Calm Emotions|Clairvoyance|Command|Commune|Conjure Celestial|Contagion|Continual Flame|Control Water|Control Weather|Create Food and Water|Create Undead|Create or Destroy Water|Cure Wounds|Daylight|Death Ward|Detect Evil and Good|Detect Magic|Detect Poison and Disease|Dispel Evil and Good|Dispel Magic|Divination|Divine Word|Earthquake|Enhance Ability|Etherealness|Find Traps|Find the Path|Fire Storm|Flame Strike|Forbiddance|Freedom of Movement|Gate|Geas|Gentle Repose|Glyph of Warding|Greater Restoration|Guardian of Faith|Guidance|Guiding Bolt|Hallow|Harm|Heal|Healing Word|Heroes' Feast|Hold Person|Holy Aura|Inflict Wounds|Insect Plague|Legend Lore|Lesser Restoration|Light|Locate Creature|Locate Object|Magic Circle|Mass Cure Wounds|Mass Heal|Mass Healing Word|Meld into Stone|Mending|Planar Ally|Planar Binding|Plane Shift|Prayer of Healing|Protection from Energy|Protection from Evil and Good|Protection from Poison|Purify Food and Drink|Raise Dead|Regenerate|Remove Curse|Resistance|Resurrection|Revivify|Sacred Flame|Sanctuary|Scrying|Sending|Shield of Faith|Silence|Spare the Dying|Speak with Dead|Spirit Guardians|Spiritual Weapon|Stone Shape|Symbol|Thaumaturgy|Tongues|True Resurrection|True Seeing|Warding Bond|Water Walk|Word of Recall|Zone of Truth",
+ Druid:"Animal Friendship|Animal Messenger|Animal Shapes|Antilife Shell|Antipathy/Sympathy|Awaken|Barkskin|Blight|Call Lightning|Charm Person|Commune with Nature|Confusion|Conjure Animals|Conjure Elemental|Conjure Fey|Conjure Minor Elementals|Conjure Woodland Beings|Contagion|Control Water|Control Weather|Create or Destroy Water|Cure Wounds|Darkvision|Daylight|Detect Magic|Detect Poison and Disease|Dispel Magic|Dominate Beast|Druidcraft|Earthquake|Enhance Ability|Entangle|Faerie Fire|Feeblemind|Find Traps|Find the Path|Fire Storm|Flame Blade|Flaming Sphere|Fog Cloud|Foresight|Freedom of Movement|Geas|Giant Insect|Goodberry|Greater Restoration|Guidance|Gust of Wind|Hallucinatory Terrain|Heal|Healing Word|Heat Metal|Heroes' Feast|Hold Person|Ice Storm|Insect Plague|Jump|Lesser Restoration|Locate Animals or Plants|Locate Creature|Locate Object|Longstrider|Mass Cure Wounds|Meld into Stone|Mending|Mirage Arcane|Moonbeam|Move Earth|Pass without Trace|Planar Binding|Plane Shift|Plant Growth|Poison Spray|Polymorph|Produce Flame|Protection from Energy|Protection from Poison|Purify Food and Drink|Regenerate|Reincarnate|Resistance|Reverse Gravity|Scrying|Shapechange|Shillelagh|Sleet Storm|Speak with Animals|Speak with Plants|Spike Growth|Stone Shape|Stoneskin|Storm of Vengeance|Sunbeam|Sunburst|Thunderwave|Transport via Plants|Tree Stride|True Resurrection|Wall of Fire|Wall of Stone|Wall of Thorns|Water Breathing|Water Walk|Wind Walk|Wind Wall",
+ Paladin:"Aid|Banishment|Bless|Branding Smite|Command|Create Food and Water|Cure Wounds|Daylight|Death Ward|Detect Evil and Good|Detect Magic|Detect Poison and Disease|Dispel Evil and Good|Dispel Magic|Divine Favor|Find Steed|Geas|Heroism|Lesser Restoration|Locate Creature|Locate Object|Magic Circle|Magic Weapon|Protection from Evil and Good|Protection from Poison|Purify Food and Drink|Raise Dead|Remove Curse|Revivify|Shield of Faith|Zone of Truth",
+ Ranger:"Alarm|Animal Friendship|Animal Messenger|Barkskin|Commune with Nature|Conjure Animals|Conjure Woodland Beings|Cure Wounds|Darkvision|Daylight|Detect Magic|Detect Poison and Disease|Find Traps|Fog Cloud|Freedom of Movement|Goodberry|Hunter's Mark|Jump|Lesser Restoration|Locate Animals or Plants|Locate Creature|Locate Object|Longstrider|Nondetection|Pass without Trace|Plant Growth|Protection from Energy|Protection from Poison|Silence|Speak with Animals|Speak with Plants|Spike Growth|Stoneskin|Tree Stride|Water Breathing|Water Walk|Wind Wall",
+ Sorcerer:"Acid Splash|Alter Self|Animate Objects|Banishment|Blight|Blindness/Deafness|Blink|Blur|Burning Hands|Chain Lightning|Charm Person|Chill Touch|Circle of Death|Clairvoyance|Cloudkill|Color Spray|Comprehend Languages|Cone of Cold|Confusion|Counterspell|Creation|Dancing Lights|Darkness|Darkvision|Daylight|Delayed Blast Fireball|Detect Magic|Detect Thoughts|Dimension Door|Disguise Self|Disintegrate|Dispel Magic|Dominate Beast|Dominate Monster|Dominate Person|Earthquake|Enhance Ability|Enlarge/Reduce|Etherealness|Expeditious Retreat|Eyebite|False Life|Fear|Feather Fall|Finger of Death|Fire Bolt|Fire Storm|Fireball|Fly|Fog Cloud|Gaseous Form|Gate|Globe of Invulnerability|Greater Invisibility|Gust of Wind|Haste|Hold Monster|Hold Person|Hypnotic Pattern|Ice Storm|Incendiary Cloud|Insect Plague|Invisibility|Jump|Knock|Levitate|Light|Lightning Bolt|Mage Armor|Mage Hand|Magic Missile|Major Image|Mass Suggestion|Mending|Message|Meteor Swarm|Minor Illusion|Mirror Image|Misty Step|Move Earth|Plane Shift|Poison Spray|Polymorph|Power Word Kill|Power Word Stun|Prestidigitation|Prismatic Spray|Protection from Energy|Ray of Frost|Reverse Gravity|Scorching Ray|See Invisibility|Seeming|Shatter|Shield|Shocking Grasp|Silent Image|Sleep|Sleet Storm|Slow|Spider Climb|Stinking Cloud|Stoneskin|Suggestion|Sunbeam|Sunburst|Telekinesis|Teleport|Teleportation Circle|Thunderwave|Time Stop|Tongues|True Seeing|True Strike|Wall of Fire|Wall of Stone|Water Breathing|Water Walk|Web|Wish",
+ Warlock:"Astral Projection|Banishment|Blight|Charm Person|Chill Touch|Circle of Death|Comprehend Languages|Conjure Fey|Contact Other Plane|Counterspell|Create Undead|Darkness|Demiplane|Dimension Door|Dispel Magic|Dominate Monster|Dream|Eldritch Blast|Enthrall|Etherealness|Expeditious Retreat|Eyebite|Fear|Feeblemind|Finger of Death|Flesh to Stone|Fly|Forcecage|Foresight|Gaseous Form|Glibness|Hallucinatory Terrain|Hellish Rebuke|Hold Monster|Hold Person|Hypnotic Pattern|Illusory Script|Imprisonment|Invisibility|Mage Hand|Magic Circle|Major Image|Mass Suggestion|Minor Illusion|Mirror Image|Misty Step|Plane Shift|Poison Spray|Power Word Kill|Power Word Stun|Prestidigitation|Protection from Evil and Good|Ray of Enfeeblement|Remove Curse|Scrying|Shatter|Spider Climb|Suggestion|Tongues|True Polymorph|True Seeing|True Strike|Unseen Servant|Vampiric Touch",
+ Wizard:"Acid Arrow|Acid Splash|Alarm|Alter Self|Animate Dead|Animate Objects|Antimagic Field|Antipathy/Sympathy|Arcane Eye|Arcane Hand|Arcane Lock|Arcane Sword|Arcanist's Magic Aura|Astral Projection|Banishment|Bestow Curse|Black Tentacles|Blight|Blindness/Deafness|Blink|Blur|Burning Hands|Chain Lightning|Charm Person|Chill Touch|Circle of Death|Clairvoyance|Clone|Cloudkill|Color Spray|Comprehend Languages|Cone of Cold|Confusion|Conjure Elemental|Conjure Minor Elementals|Contact Other Plane|Contingency|Continual Flame|Control Water|Control Weather|Counterspell|Create Undead|Creation|Dancing Lights|Darkness|Darkvision|Delayed Blast Fireball|Demiplane|Detect Magic|Detect Thoughts|Dimension Door|Disguise Self|Disintegrate|Dispel Magic|Dominate Monster|Dominate Person|Dream|Enlarge/Reduce|Etherealness|Expeditious Retreat|Eyebite|Fabricate|Faithful Hound|False Life|Fear|Feather Fall|Feeblemind|Find Familiar|Finger of Death|Fire Bolt|Fire Shield|Fireball|Flaming Sphere|Flesh to Stone|Floating Disk|Fly|Fog Cloud|Forcecage|Foresight|Freezing Sphere|Gaseous Form|Gate|Geas|Gentle Repose|Globe of Invulnerability|Glyph of Warding|Grease|Greater Invisibility|Guards and Wards|Gust of Wind|Hallucinatory Terrain|Haste|Hideous Laughter|Hold Monster|Hold Person|Hypnotic Pattern|Ice Storm|Identify|Illusory Script|Imprisonment|Incendiary Cloud|Instant Summons|Invisibility|Irresistible Dance|Jump|Knock|Legend Lore|Levitate|Light|Lightning Bolt|Locate Creature|Locate Object|Longstrider|Mage Armor|Mage Hand|Magic Circle|Magic Jar|Magic Missile|Magic Mouth|Magic Weapon|Magnificent Mansion|Major Image|Mass Suggestion|Maze|Mending|Message|Meteor Swarm|Mind Blank|Minor Illusion|Mirage Arcane|Mirror Image|Mislead|Misty Step|Modify Memory|Move Earth|Nondetection|Passwall|Phantasmal Killer|Phantom Steed|Planar Binding|Plane Shift|Poison Spray|Polymorph|Power Word Kill|Power Word Stun|Prestidigitation|Prismatic Spray|Prismatic Wall|Private Sanctum|Programmed Illusion|Project Image|Protection from Energy|Protection from Evil and Good|Ray of Enfeeblement|Ray of Frost|Remove Curse|Resilient Sphere|Reverse Gravity|Rope Trick|Scorching Ray|Scrying|Secret Chest|See Invisibility|Seeming|Sending|Sequester|Shapechange|Shatter|Shield|Shocking Grasp|Silent Image|Simulacrum|Sleep|Sleet Storm|Slow|Spider Climb|Stinking Cloud|Stone Shape|Stoneskin|Suggestion|Sunbeam|Sunburst|Symbol|Telekinesis|Telepathic Bond|Teleport|Teleportation Circle|Thunderwave|Time Stop|Tiny Hut|Tongues|True Polymorph|True Seeing|True Strike|Unseen Servant|Vampiric Touch|Wall of Fire|Wall of Force|Wall of Ice|Wall of Stone|Water Breathing|Web|Weird|Wish"
+};
