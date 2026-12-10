@@ -55,7 +55,7 @@ Each file keeps the original banner comments: `grep -n "/\* =\{10,\}" js/*.js` l
 | `js/core.js` | DATA, EFFECT/SCOPE/SUBCLASS/ORIGIN HELPERS, HELPERS, STATE & STORAGE | effect labels and sanitising, scopes (`scopeMatch`), subclass spell lookups, 📖 links, class spell filter, race/feat/background editors; `$`, `esc`, `jstr`, `uid`, `toast`, dice; `db`, `save`, `load`, `migrate`, `newCharacter`, core maths |
 | `js/engine.js` | EFFECTS ENGINE | `evalFormula`, `activeEffects`, `ruleEffects`, `effectsFor`, `bonusFor`/`bonusDetail`/`diceDetail`, buffs, concentration, AC, item enrichment, breakdown popups, effects editor |
 | `js/shell.js` | NAVIGATION, STATUS STRIP, MODAL, DICE ROLLER, CHARACTER LIST | screens, `renderTab`, `openModal`, `d20Roll`, roll log, list, export, print |
-| `js/levels.js` | CLASS AUTOMATION ENGINE, NEW CHARACTER WIZARD, IDENTITY / LEVEL EDITOR | `syncClassFeatures`, subclass spells, `autoSlotsFromClasses`, creation flow, `editIdentity` |
+| `js/levels.js` | CLASS AUTOMATION ENGINE, NEW CHARACTER WIZARD, IDENTITY / LEVEL EDITOR, LEVEL-UP WALKTHROUGH | `syncClassFeatures`, subclass spells, `autoSlotsFromClasses`, creation flow, `editIdentity`; `startWalkthrough` (one level at a time, skip one / level / all), `c.pending`, Pending choices card |
 | `js/tab-main.js` | MAIN TAB, ABILITY ATTACKS & HEALING, COMPANIONS…, CRITS/SMITE/SNEAK ATTACK | abilities, HP, attacks, healing, allies, damage & death saves, rests, defenses; the damage step (`damageExtras`, `extrasModal`, `critRange`, `smiteInfo`, `sneakDice`) |
 | `js/tab-spells.js` | SKILLS TAB, SPELLS TAB | skills; spells, slots, level-up spell picker |
 | `js/tab-inventory.js` | INVENTORY TAB | items, coins, encumbrance |
@@ -90,6 +90,7 @@ A character (see `newCharacter()` for defaults, `migrate()` for every accepted s
 - `attacks[]` — `kind` "melee"|"ranged"|"spell"|"ability", `dmgParts[{d,t,up?}]`, links: `itemId`, `ammoId`, `spellRef` (spell id; resolve with `spellByRef`, which falls back to a name), `featId`
 - `heals[]` — Healing section entries, linked by `featId` or `spellRef`
 - `activeBuffs[]` (buff names), `customBuffs[]`, `buffTargets{buffName: scope}`, `concentration` (name or null), `wildSurge`
+- `pending[]` — level-up choices skipped in the walkthrough: `{id, kind: "asi"|"spells", cls, lv, dS?, dC?, mode?, maxLv?}` (`PENDING_KINDS`). A missing subclass or missing hit points is worked out from the sheet, never stored
 - `companions[]` (allies, summons, forms; summons from a feature carry `srcFeat` (feature id) + `src` (label)), `journal[]`, `plan{}` (level-up planner), `notes`, `details{}`, `profs{}`, `encVariant`
 
 **Identity:** items, features, spells and companions link by stable `id`; `migrate()` converts old name links
@@ -131,7 +132,7 @@ belongs in `ruleEffects` so it shows up in every breakdown for free.
   validate enums, drop what can't be understood. It runs on every load and on import.
 - **Never fail silently:** `reportError` / `toast` for problems; destructive actions `confirm()` first;
   cancelling must cost nothing (ask before spending a slot or a use).
-- **Modals:** `openModal(html)` / `closeModal()`; level-up prompts queue with `qPush` / `qNext`.
+- **Modals:** `openModal(html)` / `closeModal()`; level-up prompts queue with `qPush` / `qNext`. A level-up choice (walkthrough step or pending choice, `_lvCtx`) finishes with `lvDone()` (crosses a pending one off, then `qNext`), puts `lvX()` in its title and `lvSkipHtml()` under its buttons.
 - **Rules data** lives in the `data/*.js` tables, not in logic. Uses formulas: `KNOWN_USES`, `CLASS_USES` (edition-aware).
 
 ## Testing

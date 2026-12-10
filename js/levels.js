@@ -160,10 +160,10 @@ function newCharWizard(){
      <div><label>Class</label><select id="nw_class" onchange="nwSubs()"></select></div>
      <div><label>Subclass</label><input id="nw_sub" list="nw_subs" placeholder="pick or type any"><datalist id="nw_subs"></datalist></div>
    </div>
-   <p class="dim" style="margin:4px 0 0">All official subclasses are listed. The SRD one per class auto-fills full text; the others add feature entries at the correct levels for you to paste from your book (or fill via an imported subclass pack).</p>
+   <p class="dim" style="margin:4px 0 0">Leave it empty to choose at the level your class gets it. All official subclasses are listed. The SRD one per class auto-fills full text; the others add feature entries at the correct levels for you to paste from your book (or fill via an imported subclass pack).</p>
    <div class="spacer"></div>
    <label>Level</label><input id="nw_lv" type="number" min="1" max="20" value="1">
-   ${hasLib?'<p class="dim">Saving throws, proficiencies, spell slots and all class & subclass features up to your level are added automatically. You pick skills next.</p>'
+   ${hasLib?'<p class="dim">Saving throws, proficiencies, spell slots and all class & subclass features up to your level are added automatically. You pick skills next, then walk through each level: what is new, hit points, ability scores and spells. Anything can be skipped and finished later.</p>'
      :'<p class="dim">⚠️ SRD library not downloaded — saves, skills and slots will still be set automatically, but class features need the library (⚙️ on the home screen).</p>'}
    <button class="btn" style="width:100%" onclick="nwCreate()">Create character</button>`);
   nwClasses();}
@@ -189,15 +189,14 @@ function nwCreate(){
   syncClassFeatures(c);
   c.hp.mode="auto";c.hp.rolls=[];
   db.characters.push(c);db.currentId=c.id;
-  queueHpGains(c); /* level 1 takes the full die; higher starting levels ask (or average) */
-  c.hp.current=maxHP(c);
+  c.hp.current=maxHP(c); /* hit points come level by level in the walkthrough (level 1: the full die) */
   applyRace(c); /* race & background choice prompts join the level-up queue */
   applyBackground(c);
   save();
   nwSkillPick(c);}
 function nwSkillPick(c){
   const cfg=CLASS_SKILL_CHOICES[c.classes[0].name];
-  if(!cfg){closeModal();openChar(c.id);checkLevelUpChoices(c,{levels:{},maxLv:0});return;}
+  if(!cfg){closeModal();openChar(c.id);startWalkthrough(c,{levels:{}});return;}
   const from=cfg.from==="any"?SKILLS.map(s=>s[0]):cfg.from;
   openModal(`<h2>Pick ${cfg.n} skills <span class="tag">${esc(c.classes[0].name)}</span></h2>
    <p class="dim">Your class grants proficiency in ${cfg.n} of these${cfg.from==="any"?" (any skill)":""}. Background skills can be toggled later on the Skills tab.</p>
@@ -213,7 +212,7 @@ function nwSkillApply(id){const c=db.characters.find(x=>x.id===id);
   $$("#nwSkills input").filter(b=>b.checked).forEach(b=>c.skills[b.value]=Math.max(c.skills[b.value]||0,1));
   save();closeModal();openChar(c.id);
   toast("⚔️ "+esc(c.name)+" is ready!");
-  checkLevelUpChoices(c,{levels:{},maxLv:0});}
+  startWalkthrough(c,{levels:{}});}
 $("#btnImportChar").onclick=()=>$("#fileImport").click();
 $("#fileImport").onchange=e=>{const f=e.target.files[0];if(!f)return;
   const rd=new FileReader();rd.onload=()=>{try{
@@ -277,7 +276,7 @@ function saveIdentity(){const c=cur();
   const house=!!($("#edHouse")&&$("#edHouse").checked);
   const problem=identityProblem(rows0,house);if(problem){toast("⚠️ "+esc(problem),6000);return;}
   c.houseRules=house||undefined;
-  const prev={levels:Object.fromEntries(c.classes.map(k=>[k.name,+k.level||0])),maxLv:maxSlotLv(c)};
+  const prev={levels:Object.fromEntries(c.classes.map(k=>[k.name,+k.level||0]))};
   const prevRace=c.race,prevBg=c.background;
   c.name=$("#edName").value.trim()||"Unnamed";c.race=$("#edRace").value.trim();
   c.background=$("#edBg").value.trim();c.alignment=$("#edAlign").value.trim();c.xp=+$("#edXp").value||0;
@@ -294,6 +293,195 @@ function saveIdentity(){const c=cur();
   const rAdded=applyRace(c,prevRace);
   const bAdded=applyBackground(c,prevBg);
   if(rAdded||bAdded)toast("🧬 "+(rAdded?rAdded+" racial trait"+(rAdded>1?"s":""):"")+(rAdded&&bAdded?" + ":"")+(bAdded?"background":"")+" applied");
-  queueHpGains(c); /* levels removed drop their rolls; new ones ask for hit points */
   touch();closeModal();renderTab();
-  checkLevelUpChoices(c,prev);}
+  startWalkthrough(c,prev); /* new levels one by one; removed levels drop their hit points and pending choices */}
+
+/* ================== LEVEL-UP WALKTHROUGH ================== */
+/* After creating a character or changing its levels, every new level is walked through in order (class rows
+   top to bottom, each class level by level): its subclass if one is due, what's new, then its choices one at a
+   time (hit points, Ability Score Improvement or feat, new spells). Every choice can be skipped on its own,
+   with the rest of its level, or with everything left; skipped choices wait in "Pending choices" on the
+   Features tab. Steps work out their numbers when they run, so a subclass picked at level 3 counts later on. */
+let _wt=null;     /* {cid, steps[], i}: the walkthrough in progress */
+let _lvCtx=null;  /* the level-up choice on screen: {step} in a walkthrough, {pend} from Pending choices, or null */
+function subclassLevel(ed,cls){return (((SUBCLASS_LEVELS[ed||"2014"]||{})[cls])||[])[0]||0;}
+function startWalkthrough(c,prev){
+  hpGainsNeeded(c); /* drops the hit-die results of removed levels… */
+  c.pending=(c.pending||[]).filter(p=>c.classes.some(k=>k.name===p.cls&&k.level>=p.lv)); /* …and their pending choices */
+  const lv={},steps=[];c.classes.forEach(k=>lv[k.name]=Math.min(+k.level||0,prev.levels[k.name]||0));
+  for(const k of c.classes){
+    for(let L=(prev.levels[k.name]||0)+1;L<=k.level;L++){lv[k.name]=L;
+      const base={key:k.name+"|"+L,cls:k.name,lv:L,at:{...lv}};
+      if(L===subclassLevel(c.edition,k.name))steps.push({...base,kind:"subclass"});
+      steps.push({...base,kind:"level"},{...base,kind:"hp"});
+      if((ASI_LEVELS[k.name]||ASI_DEFAULT).includes(L))steps.push({...base,kind:"asi"});
+      if(CASTER_KIND[k.name])steps.push({...base,kind:"spells"});}}
+  if(!steps.length){if(_mq.length)qNext();return;}
+  steps.push({kind:"end",key:""});
+  _wt={cid:c.id,steps,i:0,pended:0};
+  steps.forEach(st=>qPush(()=>wtRun(st)));
+  qNext();}
+function wtChar(){return _wt?db.characters.find(x=>x.id===_wt.cid)||null:null;}
+function wtRest(st){const i=_wt.steps.indexOf(st);return _wt.steps.slice(i+1).filter(s=>s.kind!=="end"&&!s.skip);}
+function wtRun(st){_lvCtx=null;const c=wtChar();if(!c){qNext();return;}
+  _wt.i=_wt.steps.indexOf(st);
+  if(st.kind==="end"){const n=_wt.pended;_wt=null;closeModal();renderTab();
+    toast("⬆️ Level-up done"+(n?" · "+n+" choice"+(n>1?"s":"")+" waiting in Features → Pending choices":""),n?5000:2500);qNext();return;}
+  if(st.skip||cur()!==c){wtPend(c,st);qNext();return;}
+  _lvCtx={step:st};
+  ({subclass:wtSubclass,level:wtLevel,hp:wtHp,asi:wtAsi,spells:wtSpells})[st.kind](c,st);}
+/* a step that was skipped becomes a pending choice (hit points and subclass are already visible as missing) */
+function wtPend(c,st){
+  if(st.kind==="asi")addPending(c,{kind:"asi",cls:st.cls,lv:st.lv});
+  else if(st.kind==="spells"){const n=wtSpellNeed(c,st);if(n)addPending(c,{kind:"spells",cls:st.cls,lv:st.lv,...n});else return;}
+  else if(st.kind==="hp"){if(!hpStepNeeded(c,st))return;
+    if(!c.hp.rolls.length){addHpRoll(c,{cls:st.cls,d:classDie(st.cls),lv:st.lv},0);c.hp.current=Math.max(c.hp.current,maxHP(c));touch();return;}} /* the first level's full die is no choice */
+  else if(st.kind==="subclass"){const k=c.classes.find(x=>x.name===st.cls);if(!k||k.subclass)return;}
+  else return;
+  _wt.pended++;touch();}
+function addPending(c,p){c.pending=c.pending||[];
+  if(!c.pending.some(x=>x.kind===p.kind&&x.cls===p.cls&&x.lv===p.lv))c.pending.push({id:uid(),...p});}
+/* Skip: "one" = this choice, "level" = the rest of this level, "all" = everything left */
+function wtSkip(mode){if(!_lvCtx||!_lvCtx.step||!_wt)return;const st=_lvCtx.step;
+  st.skip=true;wtRest(st).forEach(s=>{if(mode==="all"||(mode==="level"&&s.key===st.key))s.skip=true;});
+  const c=wtChar();if(c)wtPend(c,st);st.done=true;qNext();}
+/* The buttons under a level-up choice: skip options in a walkthrough, "Later" from Pending choices */
+function lvSkipHtml(info){if(!_lvCtx)return "";
+  if(_lvCtx.pend)return `<button class="btn ghost" style="width:100%;margin-top:8px" onclick="_lvCtx=null;closeModal()">Later</button>`;
+  const st=_lvCtx.step,rest=wtRest(st),lvRest=rest.filter(s=>s.key===st.key).length;
+  return `<div class="row wtSkip" style="margin-top:8px;flex-wrap:wrap">
+   ${info?"":`<button class="btn ghost small" onclick="wtSkip('one')">Skip this</button>`}
+   ${lvRest?`<button class="btn ghost small" onclick="wtSkip('level')">Skip the rest of ${esc(st.cls)} ${st.lv}</button>`:""}
+   ${rest.length?`<button class="btn ghost small" onclick="wtSkip('all')">Skip everything left</button>`:""}</div>
+   <p class="dim" style="margin:6px 0 0">${info?"":"Skipped choices wait in Features → Pending choices."}</p>`;}
+/* ✕ on a level-up dialog: in a walkthrough it keeps everything left for later; elsewhere it just closes */
+function lvX(){return _lvCtx?`<button class="iconbtn" title="${_lvCtx.step?"Stop here — the rest waits in Pending choices":"Close"}" onclick="lvClose()">✕</button>`:XBTN;}
+function lvClose(){if(_lvCtx&&_lvCtx.step&&_wt){wtSkip("all");return;}_lvCtx=null;closeModal();}
+function wtHead(st){const all=_wt.steps.filter(s=>s.kind==="level"),i=all.findIndex(s=>s.key===st.key);
+  return `<div class="dim" style="margin:-4px 0 8px">⬆️ ${esc(st.cls)} level ${st.lv}${all.length>1?` · level ${i+1} of ${all.length}`:""}</div>`;}
+/* the levels each class has at a step, as a spell-slot ceiling */
+function maxSlotAt(c,at){if(c.spellcasting.auto===false)return maxSlotLv(c);
+  const x=JSON.parse(JSON.stringify({edition:c.edition,classes:c.classes,spellcasting:c.spellcasting}));
+  x.classes=x.classes.map(k=>({...k,level:at[k.name]||0})).filter(k=>k.level>0);
+  for(let l=1;l<=9;l++)x.spellcasting.slots[l].max=0;x.spellcasting.pact.max=0;
+  autoSlotsFromClasses(x);return maxSlotLv(x);}
+/* ---- subclass ---- */
+let _subBook="mine";
+function wtSubclass(c,st){const k=c.classes.find(x=>x.name===st.cls);if(!k||k.subclass){qNext();return;}subclassPickModal(st.cls);}
+function subclassPickModal(cls){const c=cur();_subBook="mine";
+  const st=_lvCtx&&_lvCtx.step,names=subclassOptions(c.edition,cls);
+  openModal(`<h2>Choose your ${esc(cls)} subclass ${lvX()}</h2>${st?wtHead(st):""}
+   <p class="dim">Its features are added at the right levels. Subclasses outside the free SRD come with placeholders to paste from your book (📖 opens the reference).</p>
+   ${bookSelectHtml(names.map(n=>subclassBook(c.edition,cls,n)),"mine","_subBook=this.value;renderSubclassPick('"+jstr(cls)+"')")}
+   <div id="subPick" style="margin-top:6px"></div>
+   <div class="row" style="margin-top:8px"><input id="subOther" placeholder="Another subclass (type its name)"><button class="btn small" style="flex:none" onclick="pickSubclass('${jstr(cls)}',$('#subOther').value)">Use</button></div>
+   ${lvSkipHtml()}`);
+  renderSubclassPick(cls);}
+function renderSubclassPick(cls){const c=cur();const el=$("#subPick");if(!el)return;
+  const list=subclassOptions(c.edition,cls).filter(n=>bookPass(subclassBook(c.edition,cls,n),_subBook));
+  el.innerHTML=list.map(n=>`<div class="skrow"><div class="nm" style="font-size:15px">${esc(n)} ${bookTagHtml(subclassBook(c.edition,cls,n))}${refLinkHtml(subclassRefUrl(c.edition,cls,n))}</div>
+    <button class="btn small" style="flex:none" onclick="pickSubclass('${jstr(cls)}','${jstr(n)}')">Choose</button></div>`).join("")||'<div class="empty">No subclass from these books — pick "All books" or type one below.</div>';}
+function pickSubclass(cls,name){const c=cur();name=String(name||"").trim();if(!name){toast("Type a subclass name first");return;}
+  const k=c.classes.find(x=>x.name===cls);if(!k)return;
+  k.subclass=name;
+  if(c.spellcasting.auto!==false)autoSlotsFromClasses(c);
+  syncClassFeatures(c);touch();renderTab();
+  toast("🎓 "+esc(cls)+": "+esc(name));
+  const ch=subclassSpellChoice(c.edition,cls,name);
+  if(ch){openModal(`<h2>${esc(name)} — ${esc(ch.label)} ${lvX()}</h2>
+    <p class="dim">This sets the spells your subclass grants. You can change it later in ✏️ Edit character.</p>
+    <div class="cond-grid">${ch.options.map(o=>`<button class="pill" onclick="pickSubChoice('${jstr(cls)}','${jstr(o)}')">${esc(o)}</button>`).join("")}</div>
+    <button class="btn ghost" style="width:100%;margin-top:8px" onclick="lvDone()">Decide later</button>`);return;}
+  lvDone();}
+function pickSubChoice(cls,o){const c=cur();const k=c.classes.find(x=>x.name===cls);
+  const ch=k&&subclassSpellChoice(c.edition,cls,k.subclass);
+  if(ch&&ch.options.includes(o)){k.subChoice=o;syncClassFeatures(c);touch();toast("✨ "+esc(o));}
+  lvDone();}
+/* a level-up choice is finished: a pending one is crossed off; then the walkthrough (or the queue) moves on */
+function lvDone(){const c=cur();
+  if(_lvCtx&&_lvCtx.pend&&c&&c.pending){c.pending=c.pending.filter(p=>p.id!==_lvCtx.pend);touch();}
+  if(_lvCtx&&_lvCtx.step)_lvCtx.step.done=true;
+  _lvCtx=null;qNext();}
+/* ---- what's new at this level ---- */
+function wtLevel(c,st){
+  const feats=c.features.filter(f=>f.source==="class"&&f.cls===st.cls&&(+f.minLv||1)===st.lv);
+  const tot=Object.values(st.at).reduce((a,b)=>a+b,0),pbUp=tot>1&&Math.ceil(tot/4)!==Math.ceil((tot-1)/4);
+  const next=_wt.steps.filter(s=>s.key===st.key&&s!==st&&!s.skip&&s.kind!=="subclass").map(s=>({hp:"hit points",asi:"Ability Score Improvement or feat",spells:"new spells"})[s.kind]).filter(Boolean);
+  const k=c.classes.find(x=>x.name===st.cls)||{};
+  openModal(`<h2>${esc(st.cls)} level ${st.lv}${k.subclass&&st.lv>=subclassLevel(c.edition,st.cls)?` <span class="tag">${esc(k.subclass)}</span>`:""} ${lvX()}</h2>${wtHead(st)}
+   ${pbUp?`<p>📈 Proficiency bonus is now <b>+${Math.ceil(tot/4)+1}</b> (character level ${tot}).</p>`:""}
+   ${feats.length?`<h3 style="margin:8px 0 4px">New features</h3>${feats.map(f=>{const d=String(f.desc||"").replace(/\s+/g," ").trim();
+     return `<div class="skrow" style="display:block;padding:8px 2px"><div style="font-weight:600">${esc(f.name)} ${bookTagHtml(featureBook(c,f))}${refLinkHtml(featureRefUrl(c,f))}${f.ph?' <span class="tag" style="color:var(--gold);border-color:var(--gold)">paste text</span>':""}</div>
+       ${d&&!f.ph?`<div class="dim" style="font-size:13px">${esc(d.length>170?d.slice(0,167)+"…":d)}</div>`:""}</div>`;}).join("")}`
+     :`<p class="dim">${SRD.classes?"No new class features at this level.":"No class features listed: download the SRD library (⚙️) for automatic class features."}</p>`}
+   ${next.length?`<p class="dim" style="margin-top:10px">Next: ${esc(next.join(", "))}.</p>`:""}
+   <button class="btn" style="width:100%;margin-top:6px" onclick="lvDone()">Continue</button>
+   ${lvSkipHtml(true)}`);}
+/* ---- hit points, one level at a time ---- */
+function hpStepNeeded(c,st){if(c.hp.mode!=="auto")return false;
+  return (c.hp.rolls||[]).filter(r=>r.cls===st.cls).length<st.lv;}
+function wtHp(c,st){
+  if(!hpStepNeeded(c,st)){qNext();return;}
+  const g={cls:st.cls,d:classDie(st.cls),lv:st.lv},before=maxHP(c);
+  const add=v=>{addHpRoll(c,g,v);c.hp.current=Math.max(0,c.hp.current+Math.max(0,maxHP(c)-before));touch();};
+  if(!c.hp.rolls.length){add(0);qNext();return;} /* the very first level: full die, nothing to ask */
+  if((c.dontAsk||{}).hpLevelUp==="avg"){add(hdAvg(g.d));qNext();return;}
+  const con=amod(c,"con");
+  openModal(`<h2>❤️ Hit points — ${esc(st.cls)} ${st.lv} ${lvX()}</h2>${wtHead(st)}
+   <p class="dim">Your ${g.d} result, pre-filled with the fixed average. Tap 🎲 to roll instead. Your Constitution modifier (${fmt(con)}) is added.</p>
+   <div class="row" style="align-items:center"><div style="flex:1">${esc(st.cls)} level ${st.lv} <span class="dim">${g.d}</span></div>
+    <input id="wtHpV" type="number" min="1" max="${dieSize(g.d)}" value="${hdAvg(g.d)}" style="max-width:80px">
+    <button class="iconbtn" style="flex:none" onclick="$('#wtHpV').value=rollDie(${dieSize(g.d)})">🎲</button></div>
+   <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin-top:8px"><input type="checkbox" id="hpAlwaysAvg"> Always take the average for this character (don't ask again)</label>
+   <button class="btn" style="width:100%;margin-top:8px" onclick="wtHpApply()">Add hit points</button>
+   ${lvSkipHtml()}`);}
+function wtHpApply(){const c=cur();const st=_lvCtx&&_lvCtx.step;if(!st)return;
+  const g={cls:st.cls,d:classDie(st.cls),lv:st.lv},before=maxHP(c);
+  if(hpStepNeeded(c,st))addHpRoll(c,g,+$("#wtHpV").value);
+  if($("#hpAlwaysAvg")&&$("#hpAlwaysAvg").checked)(c.dontAsk=c.dontAsk||{}).hpLevelUp="avg";
+  c.hp.current=Math.max(0,c.hp.current+Math.max(0,maxHP(c)-before));
+  touch();toast("❤️ Max HP "+before+" → "+maxHP(c));lvDone();}
+/* ---- Ability Score Improvement (a plan from the 🗺️ planner is applied without asking) ---- */
+function wtAsi(c,st){const p=(c.plan||{})[st.cls+"|"+st.lv];
+  if(p&&p.type==="asi"&&p.a1){
+    c.abilities[p.a1]=Math.min(ablCap(c,p.a1),c.abilities[p.a1]+1);
+    c.abilities[p.a2||p.a1]=Math.min(ablCap(c,p.a2||p.a1),c.abilities[p.a2||p.a1]+1);
+    touch();toast("🗺️ Planned ASI applied ("+esc(st.cls)+" "+st.lv+"): +1 "+p.a1.toUpperCase()+", +1 "+(p.a2||p.a1).toUpperCase());lvDone();return;}
+  if(p&&p.type==="feat"&&p.feat){const f=featByName(p.feat,c.edition);
+    if(f){toast("🗺️ Planned feat: "+esc(p.feat));if(f.choose)featChoices(f);else applyFeat(f,{});return;}}
+  asiPrompt(st.cls,st.lv);}
+/* ---- new spells ---- */
+function wtSpellNeed(c,st){if(!spellsFor(c))return null;
+  const before=spellCap(c,st.cls,st.lv-1),after=spellCap(c,st.cls,st.lv);
+  const dS=Math.max(0,(after.spells||0)-(before.spells||0)),dC=Math.max(0,(after.cantrips||0)-(before.cantrips||0));
+  const mx=maxSlotAt(c,st.at),prevMx=maxSlotAt(c,{...st.at,[st.cls]:st.lv-1});
+  return dS>0||dC>0||mx>prevMx?{dS,dC,mode:after.mode,maxLv:mx}:null;}
+function wtSpells(c,st){const n=wtSpellNeed(c,st);if(!n){qNext();return;}spellPickModal(st.cls,n.dS,n.dC,n.mode,n.maxLv);}
+/* ---- Pending choices (Features tab) ---- */
+function pendingList(c){const out=[];
+  c.classes.forEach(k=>{const L=subclassLevel(c.edition,k.name);
+    if(L&&k.level>=L&&!k.subclass)out.push({kind:"subclass",cls:k.name,lv:L,label:"Choose your "+k.name+" subclass",run:`openPending('subclass','${jstr(k.name)}')`});});
+  const hp=hpLevelsMissing(c);
+  if(hp)out.push({kind:"hp",label:"Hit points for "+hp+" level"+(hp>1?"s":""),run:"hpGainModal()"});
+  (c.pending||[]).forEach(p=>out.push({...p,label:p.cls+" "+p.lv+": "+(p.kind==="asi"?"Ability Score Improvement or feat"
+    :"new spells ("+[p.dS?p.dS+" spell"+(p.dS>1?"s":""):"",p.dC?p.dC+" cantrip"+(p.dC>1?"s":""):"",!p.dS&&!p.dC?"a new spell level":""].filter(Boolean).join(", ")+")"),
+    run:`openPending('${jstr(p.id)}')`}));
+  return out;}
+function pendingCardHtml(c){const L=pendingList(c);if(!L.length)return "";
+  return `<div class="card" id="pendingCard" style="border-color:var(--gold)">
+   <div class="section-head"><h2 style="margin:0">⏳ Pending choices</h2></div>
+   <p class="dim" style="margin-top:0">Choices you skipped while levelling up. Nothing is lost: finish them whenever you like.</p>
+   ${L.map(x=>`<div class="skrow"><div class="nm" style="font-size:15px">${esc(x.label)}</div>
+     <button class="btn small" style="flex:none" onclick="${x.run}">Choose</button>
+     ${x.id?`<button class="iconbtn sm" style="flex:none" title="Drop this choice" onclick="dropPending('${jstr(x.id)}')">✕</button>`:""}</div>`).join("")}</div>`;}
+function openPending(id,cls){const c=cur();
+  if(id==="subclass"){_lvCtx={pend:"subclass"};subclassPickModal(cls);return;}
+  const p=(c.pending||[]).find(x=>x.id===id);if(!p)return;
+  if(!c.classes.some(k=>k.name===p.cls&&k.level>=p.lv)){dropPending(id,true);return;}
+  _lvCtx={pend:p.id};
+  if(p.kind==="asi")asiPrompt(p.cls,p.lv);
+  else if(p.kind==="spells"){if(!spellsFor(c)){_lvCtx=null;toast("Download the SRD library first (⚙️) to pick spells");return;}
+    spellPickModal(p.cls,p.dS,p.dC,p.mode,p.maxLv);}}
+function dropPending(id,quiet){const c=cur();const p=(c.pending||[]).find(x=>x.id===id);if(!p)return;
+  if(!quiet&&!confirm("Drop this pending choice? You can still make it by hand later."))return;
+  c.pending=c.pending.filter(x=>x.id!==id);touch();renderTab();}

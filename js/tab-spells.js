@@ -188,50 +188,24 @@ function preparedInfo(c){
 function maxSlotLv(c){const sc=c.spellcasting;let m=0;
   for(let l=1;l<=9;l++)if(sc.slots[l].max>0)m=l;
   if(sc.pact.max>0)m=Math.max(m,sc.pact.level);return m;}
-/* ---- level-up: choose new spells ---- */
-function checkLevelUpChoices(c,prev){ /* prev = {levels:{cls:lv}, maxLv} — queues ASI prompts & spell pickers */
-  for(const k of c.classes){
-    const pl=prev.levels[k.name]||0;
-    if(k.level>pl){
-      const asis=(ASI_LEVELS[k.name]||ASI_DEFAULT).filter(L=>L>pl&&L<=k.level);
-      asis.forEach(L=>{
-        const p=(c.plan||{})[k.name+"|"+L];
-        if(p&&p.type==="asi"&&p.a1){
-          c.abilities[p.a1]=Math.min(ablCap(c,p.a1),c.abilities[p.a1]+1);
-          c.abilities[p.a2||p.a1]=Math.min(ablCap(c,p.a2||p.a1),c.abilities[p.a2||p.a1]+1);
-          touch();toast("🗺️ Planned ASI applied ("+k.name+" "+L+"): +1 "+p.a1.toUpperCase()+", +1 "+(p.a2||p.a1).toUpperCase());}
-        else if(p&&p.type==="feat"&&p.feat){
-          qPush(()=>{const f=[...FEATS,...(db.customFeats||[])].find(x=>x.name===p.feat);
-            if(!f){asiPrompt(k.name,L);return;}
-            toast("🗺️ Planned feat: "+esc(p.feat));
-            if(f.choose)featChoices(f);else applyFeat(f,{});});}
-        else qPush(()=>asiPrompt(k.name,L));});}}
-  if(spellsFor(c))for(const k of c.classes){
-    if(!CASTER_KIND[k.name])continue;
-    const pl=prev.levels[k.name]||0;
-    if(k.level<=pl)continue;
-    const before=spellCap(c,k.name,pl),after=spellCap(c,k.name,k.level);
-    const dS=Math.max(0,(after.spells||0)-(before.spells||0));
-    const dC=Math.max(0,(after.cantrips||0)-(before.cantrips||0));
-    const newLv=maxSlotLv(c)>(prev.maxLv||0);
-    if(dS>0||dC>0||newLv)qPush(()=>spellPickModal(k.name,dS,dC,after.mode));}
-  if(_mq.length)qNext();}
+/* ---- level-up: choose new spells (opened by the level-up walkthrough or a pending choice) ---- */
 let spQ="",spLvF="all",spBookF="mine";
-function spellPickModal(cls,dS,dC,mode){const c=cur();
+/* maxLv: the highest spell level open at that class level (the walkthrough works it out per level) */
+function spellPickModal(cls,dS,dC,mode,maxLv){const c=cur();
   spQ="";spLvF="all";spBookF="mine";
-  const mx=Math.max(1,maxSlotLv(c));
-  openModal(`<h2>New spells — ${esc(cls)} ${XBTN}</h2>
+  const mx=Math.max(1,maxLv||maxSlotLv(c)),st=_lvCtx&&_lvCtx.step;
+  openModal(`<h2>New spells — ${esc(cls)} ${lvX()}</h2>${st?wtHead(st):""}
    <p class="dim">${mode==="known"?"You can learn":"You can prepare"} <b>${dS}</b> new spell${dS===1?"":"s"}${dC?` and <b>${dC}</b> cantrip${dC===1?"":"s"}`:""} (suggested). Pick from the ${esc(cls)} list up to spell level ${mx}.</p>
    <div class="searchwrap"><input placeholder="🔍 Search…" oninput="spQ=this.value;debounced(renderSpellPick)">
    <div class="filter-pills" id="spkLv">${["all",0,...Array.from({length:mx},(_,i)=>i+1)].map(l=>`<button class="pill ${l==="all"?"on":""}" onclick="spLvF='${l}';$$('#spkLv .pill').forEach(p=>p.classList.remove('on'));this.classList.add('on');renderSpellPick()">${l==="all"?"All":l===0?"Cantrips":"Lv "+l}</button>`).join("")}</div></div>
    <div style="margin-top:6px">${bookSelectHtml((spellsFor(c)||[]).map(s=>spellBook(c,s)),"mine","spBookF=this.value;renderSpellPick()")}</div>
-   <div id="spkList" data-cls="${esc(cls)}"></div>
+   <div id="spkList" data-cls="${esc(cls)}" data-mx="${mx}"></div>
    <div class="spacer"></div>
    <button class="btn" style="width:100%" onclick="applySpellPick()">Add selected (<span id="spkCnt">0</span>)</button>
-   <button class="btn ghost" style="width:100%;margin-top:8px" onclick="qNext()">Skip</button>`);
+   ${_lvCtx?lvSkipHtml():`<button class="btn ghost" style="width:100%;margin-top:8px" onclick="qNext()">Skip</button>`}`);
   renderSpellPick();}
 function renderSpellPick(){const c=cur();const cls=$("#spkList").dataset.cls;
-  const mx=Math.max(1,maxSlotLv(c));const q=spQ.toLowerCase();
+  const mx=Math.max(1,+$("#spkList").dataset.mx||maxSlotLv(c));const q=spQ.toLowerCase();
   const known=new Set(c.spellcasting.spells.map(s=>s.name));
   const why=classSpellFilter(c,cls);
   const list=(spellsFor(c)||[]).filter(s=>
@@ -253,7 +227,7 @@ function applySpellPick(){const c=cur();
     if(s&&!c.spellcasting.spells.some(x=>x.name===nm)){
       c.spellcasting.spells.push({id:uid(),name:s.name,level:s.level,school:s.school,time:s.time,range:s.range,components:s.components,
         duration:s.duration,conc:s.conc,ritual:s.ritual,prepared:true,desc:s.desc,higher:s.higher,source:"srd"});n++;}});
-  touch();if(n)toast("✨ "+n+" spell"+(n>1?"s":"")+" added");qNext();}
+  touch();if(n)toast("✨ "+n+" spell"+(n>1?"s":"")+" added");lvDone();}
 function spellMenu(i){const c=cur();const s=c.spellcasting.spells[i];const ai=linkedAttackIndex(c,s);
   openModal(`<h2>${esc(s.name)} ${XBTN}</h2>
     <button class="btn ghost" style="width:100%;margin-bottom:8px" onclick="closeModal();editCustomSpell(${i})">✏️ Edit</button>

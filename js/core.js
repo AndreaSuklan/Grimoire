@@ -88,11 +88,12 @@ function subclassOfFeature(c,f){if(!c||!f||!f.cls)return null;
   const sub=findSubClass(ed,k.name,k.subclass);
   return f.ph||(sub&&(sub.features||[]).some(x=>x.name===nm))?k:null;}
 /* Link for a feature that comes from a non-SRD subclass */
-function featureRefUrl(c,f){const k=subclassOfFeature(c,f);if(!k)return null;
-  const ed=c.edition||"2014",ns=normSub(k.subclass);
-  if((SRD_SUBS[ed]||[]).includes(ns))return null;
-  const anchor=SUBCLASS_5ET[ed+":"+f.cls+"|"+ns];if(!anchor)return null;
-  return refSite()==="ddb"?"https://www.dndbeyond.com/classes/"+f.cls.toLowerCase():"https://5e.tools/classes.html#"+anchor;}
+function featureRefUrl(c,f){const k=subclassOfFeature(c,f);return k?subclassRefUrl(c.edition,f.cls,k.subclass):null;}
+/* Link for a non-SRD subclass (its page on the reference site); null for SRD and unknown subclasses */
+function subclassRefUrl(ed,cls,sub){ed=ed||"2014";const ns=normSub(sub);
+  if(!ns||(SRD_SUBS[ed]||[]).includes(ns))return null;
+  const anchor=SUBCLASS_5ET[ed+":"+cls+"|"+ns];if(!anchor)return null;
+  return refSite()==="ddb"?"https://www.dndbeyond.com/classes/"+cls.toLowerCase():"https://5e.tools/classes.html#"+anchor;}
 /* ---- sources: which book every component comes from (SOURCES in data/sources.js) ----
    A book reference is {id, srd}: id = a SOURCES key, srd = the entry is in the free SRD. "My books" (db.booksOff
    lists the books switched off) narrows pick lists only; SRD entries and entries with no book (custom, homebrew
@@ -542,6 +543,8 @@ const HIT_DIE_SIZES=["d4","d6","d8","d10","d12"];
 const safeIcon=v=>typeof v==="string"&&v.length&&v.length<=8&&!/[<>&"'\\`]/.test(v)?v:"🔆";
 const _arr=(v,d)=>Array.isArray(v)?v:d;
 const _obj=(v,d)=>(v&&typeof v==="object"&&!Array.isArray(v))?v:d;
+/* what a skipped level-up choice can be (stored in c.pending); hit points and subclass are worked out from the sheet */
+const PENDING_KINDS=["asi","spells"];
 function migrate(c){ /* upgrade older saves in place — must survive partial, old or hand-edited JSON */
   c.id=c.id||uid();
   c.name=(typeof c.name==="string"&&c.name.trim())?c.name:"Unnamed";
@@ -651,6 +654,12 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
    spl.forEach(x=>{if(x.fromFeat!==undefined||x.fromFeature){const v=fid(x.fromFeat,x.fromFeature);if(v)x.fromFeat=v;else delete x.fromFeat;}});
    c.companions.forEach(p=>{if(p.srcFeat!==undefined||p.src){const v=fid(p.srcFeat,p.src);if(v)p.srcFeat=v;else delete p.srcFeat;}});}
   c.plan=_obj(c.plan,{});
+  /* level-up choices skipped in the walkthrough, finished later from the Features tab; only for levels the class still has */
+  {const lv={},seen=new Set(),n=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.floor(+v)||0));c.classes.forEach(k=>lv[k.name]=+k.level||0);
+   c.pending=_arr(c.pending,[]).filter(p=>p&&typeof p==="object"&&PENDING_KINDS.includes(p.kind)&&lv[p.cls]>0&&+p.lv>=1&&+p.lv<=lv[p.cls])
+    .map(p=>{const o={id:typeof p.id==="string"&&p.id?p.id.slice(0,40):uid(),kind:p.kind,cls:p.cls,lv:n(p.lv,1,20)};
+      if(p.kind==="spells"){o.dS=n(p.dS,0,20);o.dC=n(p.dC,0,10);o.mode=p.mode==="prepared"?"prepared":"known";o.maxLv=n(p.maxLv,0,9);}
+      return o;}).filter(o=>{const k=o.kind+"|"+o.cls+"|"+o.lv;if(seen.has(k))return false;seen.add(k);return true;});}
   c.encVariant=!!c.encVariant;
   c.houseRules=!!c.houseRules;if(!c.houseRules)delete c.houseRules;
   {const da=_obj(c.dontAsk,{});c.dontAsk={};Object.keys(da).forEach(k=>{if(typeof da[k]==="string"||typeof da[k]==="boolean")c.dontAsk[k]=da[k];});}
@@ -737,7 +746,7 @@ function newCharacter(){
     inventory:{items:[],currency:{cp:0,sp:0,ep:0,gp:0,pp:0}},
     features:[], profs:{armor:"",weapons:"",tools:"",languages:""}, notes:"",
     details:{size:"Medium",height:"",weight:"",age:"",eyes:"",hair:"",skin:"",flavor:""},
-    activeBuffs:[], customBuffs:[], concentration:null, journal:[], companions:[], plan:{}, dontAsk:{},
+    activeBuffs:[], customBuffs:[], concentration:null, journal:[], companions:[], plan:{}, pending:[], dontAsk:{},
     color:AVATAR_COLORS[Math.floor(Math.random()*AVATAR_COLORS.length)], updated:Date.now()};
 }
 function totalLevel(c){return c.classes.reduce((a,k)=>a+(+k.level||0),0)||1;}

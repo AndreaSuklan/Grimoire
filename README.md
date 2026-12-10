@@ -56,6 +56,13 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v45 — level up one level at a time
+
+- **Level-by-level walkthrough.** After creating a character, or raising levels in ✏️ Edit character, every new level is shown in order (class by class): what's new (features with their book and 📖 link, a higher proficiency bonus), then that level's choices one at a time: your subclass when it's due, hit points, Ability Score Improvement or feat, and new spells (only spell levels you can cast at that class level).
+- **Skip what you like:** "Skip this", "Skip the rest of" the level, or "Skip everything left" (✕ does the same). Plans from the 🗺️ level-up planner are still applied without asking.
+- **⏳ Pending choices** on the Features tab: every skipped choice waits there (subclass, hit points, ASI or feat, spells) until you finish or drop it. Lowering a level drops the choices that belonged to it.
+- The subclass can now be left empty in the new-character wizard: it is asked at the level your class gets it, from a list with each subclass's book and a source filter.
+
 ### New in v44 — every option shows its book
 
 - **Sources everywhere.** Subclasses, spells, races, backgrounds, feats and library items show the book they come from as a short code (PHB, XGE, TCE…). Tap it for the full name and whether it is in the free SRD. On your sheet, open a feature or spell to see its book.

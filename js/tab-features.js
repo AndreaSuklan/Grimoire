@@ -36,7 +36,7 @@ function renderFeat(){const c=cur();
     else if(f.fav)fav.push([f,i]);
     else (isActiveFeat(f)?act:pas).push([f,i]);});
   const list=arr=>arr.map(([f,i])=>featLi(c,f,i)).join("");
-  $("#scr-feat").innerHTML=`
+  $("#scr-feat").innerHTML=`${pendingCardHtml(c)}
   <div class="card">
     <div class="section-head"><h2 style="margin:0">Features & traits</h2><div>
       <button class="pill" onclick="syncClassFeaturesUI(cur(),false);renderTab()" title="Re-sync class features">🔄</button>
@@ -408,11 +408,12 @@ function qNext(){const fn=_mq.shift();if(fn)fn();else{closeModal();renderTab();}
 let _featBook="mine";
 function featPicker(){const c=cur();_featBook="mine";
   const feats=[...FEATS,...(db.customFeats||[])].filter(f=>f.ed==="any"||f.ed===c.edition);
-  openModal(`<h2>Pick a feat ${XBTN}</h2>
+  openModal(`<h2>Pick a feat ${lvX()}</h2>
    <div class="searchwrap"><input id="featQ" placeholder="🔍 Search feats…" oninput="renderFeatList(this.value)">
    <div style="margin-top:6px">${bookSelectHtml(feats.map(f=>featBook(f,c.edition)),"mine","_featBook=this.value;renderFeatList($('#featQ').value)")}</div></div>
    <div id="featList"></div>
-   <p class="dim">Numeric bonuses (+1 ability, +HP, initiative…) are applied automatically. Feats not listed here can be added as a normal feature.</p>`);
+   <p class="dim">Numeric bonuses (+1 ability, +HP, initiative…) are applied automatically. Feats not listed here can be added as a normal feature.</p>
+   ${lvAsiCtx()?`<button class="btn ghost small" onclick="lvAsiBack()">← Back to the ability scores</button>`:""}`);
   renderFeatList("");}
 function renderFeatList(q){const c=cur();q=(q||"").toLowerCase();
   const ed=c.edition;
@@ -431,11 +432,11 @@ function takeFeat(name,ed){const c=cur();
 function featChoices(f){const c=cur();
   if(f.choose.abl||f.choose.resilient){
     const opts=f.choose.abl||ABILITIES;
-    openModal(`<h2>${esc(f.name)} — choose ability ${XBTN}</h2>
+    openModal(`<h2>${esc(f.name)} — choose ability ${lvX()}</h2>
      <p class="dim">${f.choose.resilient?"+1 to the score and proficiency in its saving throws.":"+1 to the chosen ability score."}</p>
      <div class="cond-grid">${opts.map(a=>`<button class="pill" onclick="applyFeat(FEATS.find(x=>x.name==='${jstr(f.name)}'),{abl:'${a}'})">${ABL_NAMES[a]}</button>`).join("")}</div>`);}
   else if(f.choose.skills){
-    openModal(`<h2>${esc(f.name)} — pick ${f.choose.skills} skills ${XBTN}</h2>
+    openModal(`<h2>${esc(f.name)} — pick ${f.choose.skills} skills ${lvX()}</h2>
      <div id="featSk">${SKILLS.map(([k,n])=>`<label style="display:flex;align-items:center;gap:10px;padding:7px 4px;text-transform:none;font-size:15px;color:var(--txt);border-bottom:1px solid var(--line)">
        <input type="checkbox" value="${k}" ${cur().skills[k]>=1?"disabled":""}> ${n}${cur().skills[k]>=1?' <span class="dim">(already proficient)</span>':""}</label>`).join("")}</div>
      <div class="spacer"></div><button class="btn" style="width:100%" onclick="applyFeat(FEATS.find(x=>x.name==='${jstr(f.name)}'),{skills:$$('#featSk input').filter(b=>b.checked).map(b=>b.value).slice(0,${f.choose.skills})})">Done</button>`);}}
@@ -448,10 +449,16 @@ function applyFeat(f,ch){const c=cur();
     extra=" ("+ch.skills.length+" skills)";}
   c.features.push({name:f.name,source:"feat",desc:f.desc+(extra?"\n\nChosen:"+extra:""),
     uses:f.uses||0,recharge:f.recharge||"long",effects,kind:f.uses?"active":"passive"});
-  touch();toast("🏅 "+esc(f.name)+" added"+esc(extra));qNext();}
+  touch();toast("🏅 "+esc(f.name)+" added"+esc(extra));lvDone();}
 /* ---- ASI prompt (level-up) ---- */
+/* the ASI being decided (walkthrough step or pending choice), as {cls,lv}, or null */
+function lvAsiCtx(){if(!_lvCtx)return null;
+  if(_lvCtx.step)return _lvCtx.step.kind==="asi"?_lvCtx.step:null;
+  const c=cur(),p=c&&(c.pending||[]).find(x=>x.id===_lvCtx.pend);return p&&p.kind==="asi"?p:null;}
+function lvAsiBack(){const a=lvAsiCtx();if(a)asiPrompt(a.cls,a.lv);}
 function asiPrompt(cls,lv){
-  openModal(`<h2>Level ${lv} ${esc(cls)} — Ability Score Improvement ${XBTN}</h2>
+  const st=_lvCtx&&_lvCtx.step;
+  openModal(`<h2>Level ${lv} ${esc(cls)} — Ability Score Improvement ${lvX()}</h2>${st?wtHead(st):""}
    <p class="dim">Choose +2 to one score / +1 to two scores, or take a feat instead.</p>
    <div class="grid2">
     <div><label>First +1</label><select id="asi1">${ABILITIES.map(a=>`<option value="${a}">${ABL_NAMES[a]}</option>`).join("")}</select></div>
@@ -460,14 +467,14 @@ function asiPrompt(cls,lv){
    <div class="row">
     <button class="btn" onclick="applyASI()">Apply ASI</button>
     <button class="btn gold" onclick="featPicker()">🏅 Feat instead</button>
-    <button class="btn ghost" onclick="qNext()">Later</button></div>`);}
+    ${_lvCtx?"":`<button class="btn ghost" onclick="qNext()">Later</button>`}</div>${lvSkipHtml()}`);}
 function applyASI(){const c=cur();
   const a1=$("#asi1").value,a2=$("#asi2").value;
   const room=a=>ablCap(c,a)-c.abilities[a];
   if(room(a1)<(a1===a2?2:1)||room(a2)<1){toast("⚠️ That would push a score past "+ablCap(c,a1===a2||room(a1)<1?a1:a2)+" — pick another ability"+(c.houseRules?"":" (or turn on 🎲 House rules in Edit character)"),6000);return;}
   c.abilities[a1]=c.abilities[a1]+1;
   c.abilities[a2]=c.abilities[a2]+1;
-  touch();toast("💪 "+a1.toUpperCase()+" +1, "+a2.toUpperCase()+" +1");qNext();}
+  touch();toast("💪 "+a1.toUpperCase()+" +1, "+a2.toUpperCase()+" +1");lvDone();}
 /* ---- level-up planner (roadmap) ---- */
 function plannerModal(){const c=cur();
   /* My books narrows the list; a feat already planned stays offered */

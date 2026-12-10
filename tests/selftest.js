@@ -1880,6 +1880,58 @@ function runSelfTests(){
     eq(JSON.stringify(d.booksOff),JSON.stringify(["XGE","TCE"]));
     eq(JSON.stringify(normalizeDb({characters:[],booksOff:"XGE"}).booksOff),"[]");
     const u=usedBooks();ok(u.includes("XGE")&&u.includes("PHB")&&u.includes("HB")&&u.includes("TCE"),"used books listed");ok(u.every(id=>SOURCES[id]),"all known");});
+
+  /* ---- level-up walkthrough (v45) ---- */
+  const wtReset=()=>{_mq.splice(0);_wt=null;_lvCtx=null;};
+  t("walkthrough: every new level in order, class by class, with its choices",()=>{wtReset();
+    const c=mk(x=>{x.edition="2014";x.classes=[{name:"Fighter",subclass:"",level:4},{name:"Wizard",subclass:"",level:1}];x.dontAsk.hpLevelUp="avg";});
+    startWalkthrough(c,{levels:{Fighter:1}});
+    eq(_wt.steps.map(s=>s.key+":"+s.kind).join(" "),"Fighter|2:level Fighter|2:hp Fighter|3:subclass Fighter|3:level Fighter|3:hp Fighter|4:level Fighter|4:hp Fighter|4:asi Wizard|1:level Wizard|1:hp Wizard|1:spells :end");
+    eq(JSON.stringify(_wt.steps[0].at),'{"Fighter":2,"Wizard":0}',"later classes still at their old level");
+    eq(_lvCtx.step.kind,"level","waits on the first screen");wtReset();});
+  t("walkthrough: hit points one level at a time (first level full die, then average when asked to)",()=>{wtReset();
+    const c=mk(x=>{x.edition="2014";x.classes=[{name:"Fighter",subclass:"Champion",level:3}];x.abilities.con=14;x.hp={mode:"auto",rolls:[],current:1,temp:0,max:1};x.dontAsk.hpLevelUp="avg";});
+    startWalkthrough(c,{levels:{}});
+    for(let i=0;i<20&&_wt;i++)lvDone();
+    eq(_wt,null,"finished");eq(c.hp.rolls.length,3);eq(maxHP(c),12+8+8);eq(c.hp.current,maxHP(c),"current HP follows");wtReset();});
+  t("walkthrough: skip one choice, the rest of a level, or everything left; skipped choices wait as pending",()=>{wtReset();
+    const c=mk(x=>{x.edition="2014";x.classes=[{name:"Fighter",subclass:"Champion",level:8}];
+      x.hp={mode:"auto",rolls:[{cls:"Fighter",d:"d10",v:10},{cls:"Fighter",d:"d10",v:6},{cls:"Fighter",d:"d10",v:6}],current:30,temp:0,max:1};});
+    startWalkthrough(c,{levels:{Fighter:3}});
+    eq(_lvCtx.step.key+":"+_lvCtx.step.kind,"Fighter|4:level");
+    lvDone();eq(_lvCtx.step.kind,"hp","hit points ask");
+    wtSkip("level");eq(_lvCtx.step.key,"Fighter|5","level 4 skipped entirely, now at 5");
+    ok((c.pending||[]).some(p=>p.kind==="asi"&&p.lv===4),"the level-4 ASI is pending");
+    wtSkip("all");eq(_wt,null,"everything left skipped");
+    eq(JSON.stringify(c.pending.map(p=>p.kind+p.lv)),'["asi4","asi6","asi8"]');
+    ok(pendingList(c).some(x=>x.kind==="hp"),"missing hit points listed");wtReset();});
+  t("walkthrough: a planned ASI is applied without asking",()=>{wtReset();
+    const c=mk(x=>{x.edition="2014";x.classes=[{name:"Rogue",subclass:"Thief",level:4}];x.dontAsk.hpLevelUp="avg";x.abilities.dex=15;x.plan={"Rogue|4":{type:"asi",a1:"dex",a2:"dex"}};});
+    startWalkthrough(c,{levels:{Rogue:3}});for(let i=0;i<10&&_wt;i++)lvDone();
+    eq(c.abilities.dex,17);eq((c.pending||[]).length,0);wtReset();});
+  t("walkthrough: the spell levels offered follow each class level",()=>{wtReset();const keep=SRD.spells2014;
+    try{SRD.spells2014=[];
+      const c=mk(x=>{x.edition="2014";x.classes=[{name:"Wizard",subclass:"",level:3}];});
+      eq(wtSpellNeed(c,{cls:"Wizard",lv:3,at:{Wizard:3}}).maxLv,2,"Wizard 3 opens level 2");
+      eq(wtSpellNeed(c,{cls:"Wizard",lv:1,at:{Wizard:1}}).maxLv,1);
+      const p=mk(x=>{x.edition="2014";x.classes=[{name:"Paladin",subclass:"",level:2}];});
+      eq(wtSpellNeed(p,{cls:"Paladin",lv:1,at:{Paladin:1}}),null,"2014 Paladin 1: no spells yet");
+      ok(wtSpellNeed(p,{cls:"Paladin",lv:2,at:{Paladin:2}}),"Paladin 2: first slots");
+    }finally{SRD.spells2014=keep;wtReset();}});
+  t("pending choices: finishing one crosses it off; removed levels drop theirs",()=>{wtReset();
+    const c=mk(x=>{x.edition="2014";x.classes=[{name:"Fighter",subclass:"Champion",level:6}];
+      x.pending=[{id:"a",kind:"asi",cls:"Fighter",lv:4},{id:"b",kind:"asi",cls:"Fighter",lv:6}];});
+    _lvCtx={pend:"a"};lvDone();eq(c.pending.map(p=>p.id).join(),"b");
+    c.classes[0].level=5;startWalkthrough(c,{levels:{Fighter:6}});eq(c.pending.length,0,"level 6 is gone");
+    const s=mk(x=>{x.edition="2014";x.classes=[{name:"Cleric",subclass:"",level:2}];});
+    ok(pendingList(s).some(x=>x.kind==="subclass"),"a missing subclass is listed");wtReset();});
+  t("pending choices survive any JSON: bad entries dropped, numbers clamped, duplicates merged",()=>{
+    const c=migrate({name:"P",abilities:{},classes:[{name:"Wizard",level:4}],pending:[
+      {kind:"asi",cls:"Wizard",lv:4},{kind:"asi",cls:"Wizard",lv:4},{kind:"asi",cls:"Wizard",lv:9},{kind:"hack",cls:"Wizard",lv:2},
+      {kind:"spells",cls:"Wizard",lv:3,dS:99,dC:-4,mode:"x",maxLv:42},{kind:"asi",cls:"Bard",lv:1},null,"x"]});
+    eq(c.pending.length,2);eq(c.pending[1].dS,20);eq(c.pending[1].dC,0);eq(c.pending[1].mode,"known");eq(c.pending[1].maxLv,9);
+    ok(c.pending.every(p=>typeof p.id==="string"&&p.id),"ids");
+    eq(JSON.stringify(migrate({name:"Q",abilities:{},classes:[{name:"Wizard",level:1}],pending:"nope"}).pending),"[]");});
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;

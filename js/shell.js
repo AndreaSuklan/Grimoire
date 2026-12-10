@@ -62,7 +62,7 @@ function openKeys(){return new Set($$(".li.open[data-k]").map(el=>el.dataset.k))
 function restoreOpen(keys){if(!keys||!keys.size)return;
   $$(".li[data-k]").forEach(el=>{if(keys.has(el.dataset.k))el.classList.add("open");});}
 function openModal(html){$("#modalBox").innerHTML=html;$("#modalBg").classList.add("open");}
-function closeModal(){$("#modalBg").classList.remove("open");}
+function closeModal(){$("#modalBg").classList.remove("open");if(typeof _lvCtx!=="undefined"&&_lvCtx&&_lvCtx.pend)_lvCtx=null; /* a pending choice closed unfinished stays pending */}
 $("#modalBg").onclick=e=>{if(e.target.id==="modalBg")closeModal();};
 const XBTN='<button class="iconbtn" onclick="closeModal()">✕</button>';
 
