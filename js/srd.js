@@ -158,6 +158,10 @@ function openSrdManager(){const {sp14,sp24,it,cl14,cl24}=srdCounts();
    <hr><h3>📖 Reference links</h3>
    <p class="dim">Non-SRD spells and subclass features get a small 📖 link to look up the official text.</p>
    <select onchange="db.refSite=this.value;save();if(cur())renderTab()"><option value="5etools" ${refSite()==="5etools"?"selected":""}>5etools</option><option value="ddb" ${refSite()==="ddb"?"selected":""}>D&amp;D Beyond</option></select>
+   <hr><h3>📚 My books</h3>
+   <p class="dim">Pick lists (subclasses, races, backgrounds, feats, spells, items) only offer what comes from the books you tick. SRD content is free and always offered; nothing already on a character is hidden or removed. Each list also has its own source filter.</p>
+   <div class="row" style="margin-bottom:4px"><button class="btn ghost small" onclick="setAllBooks(true)">Tick all</button><button class="btn ghost small" onclick="setAllBooks(false)">Untick all</button></div>
+   <div id="myBooks">${myBooksHtml()}</div>
    <hr><h3>Custom subclass packs</h3>
    <p class="dim">Non-SRD subclasses can't be bundled (copyright), but you can build them once from your books and reuse them on every character. A pack is a JSON file — export one filled character's subclass as a starting point, or write it by hand (see README).</p>
    <p>${(db.customSubs||[]).length?`📦 ${db.customSubs.length} custom subclass(es): ${db.customSubs.map(x=>esc(x.name)).join(", ")}`:"No packs imported yet."}</p>
@@ -176,6 +180,17 @@ function openSrdManager(){const {sp14,sp24,it,cl14,cl24}=srdCounts();
    </div>
    <hr>
    <p class="dim">Data: Open5e API & 5e-bits SRD database · 5e SRD © Wizards of the Coast, CC-BY-4.0 / OGL.</p></div>`);}
+/* ⚙️ My books: one checkbox per book that something in the app comes from, grouped like the books themselves */
+function myBooksHtml(){const off=new Set(db.booksOff||[]);const by={};
+  usedBooks().forEach(id=>{const g=SOURCES[id].g;(by[g]=by[g]||[]).push(id);});
+  return Object.keys(SOURCE_GROUPS).filter(g=>by[g]).map(g=>`<div class="dim" style="margin:10px 0 2px;font-weight:700">${esc(SOURCE_GROUPS[g])}</div>
+   ${by[g].map(id=>`<label style="display:flex;align-items:center;gap:8px;padding:5px 2px;text-transform:none;font-size:14px;color:var(--txt)">
+     <input type="checkbox" data-book="${esc(id)}" ${off.has(id)?"":"checked"} onchange="toggleBook('${jstr(id)}',this.checked)"> ${esc(SOURCES[id].n)} <span class="tag">${esc(id)}</span></label>`).join("")}`).join("");}
+function toggleBook(id,on){const k=sourceId(id);if(!k)return;
+  const off=new Set(db.booksOff||[]);if(on)off.delete(k);else off.add(k);
+  db.booksOff=[...off];save();if(cur())renderTab();}
+function setAllBooks(on){db.booksOff=on?[]:usedBooks();save();
+  $$("#myBooks input[data-book]").forEach(b=>b.checked=on);if(cur())renderTab();}
 function importSubPack(){
   const inp=document.createElement("input");inp.type="file";inp.accept=".json,application/json";
   inp.onchange=()=>{const file=inp.files[0];if(!file)return;
@@ -214,12 +229,13 @@ function openSpellBrowser(){
   if(!lib){openModal(`<h2>Spell library ${XBTN}</h2><p class="dim">The SRD library for this edition isn't downloaded yet.</p>
     <span id="srdProgress" class="dim"></span><div class="spacer"></div>
     <button class="btn" style="width:100%" onclick="syncSrd().then(()=>{closeModal();openSpellBrowser()})">⬇️ Download SRD library</button>`);return;}
-  browserFilter={q:"",lv:"all",cls:"all",hide:false};
+  browserFilter={q:"",lv:"all",cls:"all",hide:false,book:"mine"};
   const classes=["all","Bard","Cleric","Druid","Paladin","Ranger","Sorcerer","Warlock","Wizard"];
   openModal(`<h2>Spell library <span class="tag">${esc(EDITIONS[cur().edition])}</span> ${XBTN}</h2>
    <div class="searchwrap"><input id="spq" placeholder="🔍 Search ${lib.length} spells…" oninput="browserFilter.q=this.value;debounced(renderSpellResults)">
    <div class="filter-pills" id="lvPills">${["all",0,1,2,3,4,5,6,7,8,9].map(l=>`<button class="pill ${l==="all"?"on":""}" onclick="browserFilter.lv='${l}';$$('#lvPills .pill').forEach(p=>p.classList.remove('on'));this.classList.add('on');renderSpellResults()">${l==="all"?"All":l===0?"Cantrip":"Lv "+l}</button>`).join("")}</div>
    <div class="filter-pills" id="clsPills">${classes.map(k=>`<button class="pill ${k==="all"?"on":""}" onclick="browserFilter.cls='${k}';$$('#clsPills .pill').forEach(p=>p.classList.remove('on'));this.classList.add('on');renderSpellResults()">${k==="all"?"All classes":k}</button>`).join("")}</div>
+   <div style="margin-top:6px">${bookSelectHtml(lib.map(s=>spellBook(cur(),s)),"mine","browserFilter.book=this.value;renderSpellResults()")}</div>
    <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin-top:6px"><input type="checkbox" id="spHideOwn" onchange="browserFilter.hide=this.checked;renderSpellResults()"> Hide spells I have</label></div>
    <div id="spResults"></div>`);
   renderSpellResults();}
@@ -240,6 +256,7 @@ function renderSpellResults(){const q=browserFilter.q.toLowerCase();
     (browserFilter.lv==="all"||s.level===+browserFilter.lv)&&
     why(s)!==""&&
     (!browserFilter.hide||!spellOwnState(c,s))&&
+    bookPass(spellBook(c,s),browserFilter.book)&&
     (!q||s.name.toLowerCase().includes(q)))
     .sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name));
   let html=`<div class="dim" style="margin:2px 0 4px">${list.length} spell${list.length===1?"":"s"}</div>`,lastLv=-1;
@@ -249,7 +266,7 @@ function renderSpellResults(){const q=browserFilter.q.toLowerCase();
       html+=`<div class="dim" style="margin:12px 0 6px;font-weight:700;letter-spacing:.05em">${s.level===0?"CANTRIPS":"LEVEL "+s.level}</div>`;}
     html+=`<div class="li">
     <div class="li-head" onclick="this.parentElement.classList.toggle('open')">
-      <div class="li-title">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${cls==="all"?"":spellReasonTag(why(s),cls)}
+      <div class="li-title">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${cls==="all"?"":spellReasonTag(why(s),cls)} ${bookTagHtml(spellBook(c,s))}
         <div class="li-sub">${s.level===0?"Cantrip":"Level "+s.level} · ${esc(s.school)}</div></div>
       ${(own=>own?`<span class="tag" style="color:var(--green);border-color:var(--green);white-space:nowrap" title="Already on your sheet">${OWN_BADGE[own]}</span>`
         :`<button class="btn small" onclick="event.stopPropagation();addSrdSpell('${jstr(s.name)}')">Add</button>`)(spellOwnState(c,s))}</div>
@@ -267,20 +284,22 @@ function openItemBrowser(){
   if(!SRD.items){openModal(`<h2>Item library ${XBTN}</h2><p class="dim">The SRD library isn't downloaded yet.</p>
     <span id="srdProgress" class="dim"></span><div class="spacer"></div>
     <button class="btn" style="width:100%" onclick="syncSrd().then(()=>{closeModal();openItemBrowser()})">⬇️ Download SRD library</button>`);return;}
-  browserFilter={q:"",cat:"all"};
+  browserFilter={q:"",cat:"all",book:"mine"};
   const cats=["all","Weapon","Armor","Shield","Gear","Magic"];
   openModal(`<h2>Item library ${XBTN}</h2>
    <div class="searchwrap"><input id="itq" placeholder="🔍 Search ${SRD.items.length} items…" oninput="browserFilter.q=this.value;debounced(renderItemResults)">
-   <div class="filter-pills" id="catPills">${cats.map(k=>`<button class="pill ${k==="all"?"on":""}" onclick="browserFilter.cat='${k}';$$('#catPills .pill').forEach(p=>p.classList.remove('on'));this.classList.add('on');renderItemResults()">${k==="all"?"All":k}</button>`).join("")}</div></div>
+   <div class="filter-pills" id="catPills">${cats.map(k=>`<button class="pill ${k==="all"?"on":""}" onclick="browserFilter.cat='${k}';$$('#catPills .pill').forEach(p=>p.classList.remove('on'));this.classList.add('on');renderItemResults()">${k==="all"?"All":k}</button>`).join("")}</div>
+   <div style="margin-top:6px">${bookSelectHtml(SRD.items.map(itemBook),"mine","browserFilter.book=this.value;renderItemResults()")}</div></div>
    <div id="itResults"></div>`);
   renderItemResults();}
 function renderItemResults(){const q=browserFilter.q.toLowerCase();
   const list=SRD.items.filter(it=>
     (browserFilter.cat==="all"||it.cat.startsWith(browserFilter.cat))&&
+    bookPass(itemBook(it),browserFilter.book)&&
     (!q||it.name.toLowerCase().includes(q)));
   $("#itResults").innerHTML=(list.length?`<div class="dim" style="margin:2px 0 4px">${list.length} item${list.length===1?"":"s"}</div>`:"")+list.map(it=>`<div class="li">
     <div class="li-head" onclick="this.parentElement.classList.toggle('open')">
-      <div class="li-title">${esc(it.name)}<div class="li-sub">${esc(it.cat)}${it.cost?" · "+esc(it.cost):""}${it.weight?" · "+it.weight+" lb":""}</div></div>
+      <div class="li-title">${esc(it.name)} ${bookTagHtml(itemBook(it))}<div class="li-sub">${esc(it.cat)}${it.cost?" · "+esc(it.cost):""}${it.weight?" · "+it.weight+" lb":""}</div></div>
       <button class="btn small" onclick="event.stopPropagation();addSrdItem('${jstr(it.name)}')">Add</button></div>
     <div class="li-body"><p>${esc(it.desc||"—").replace(/\n+/g,"</p><p>")}</p></div>
   </div>`).join("")||'<div class="empty">No matches</div>';}

@@ -56,6 +56,13 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v44 — every option shows its book
+
+- **Sources everywhere.** Subclasses, spells, races, backgrounds, feats and library items show the book they come from as a short code (PHB, XGE, TCE…). Tap it for the full name and whether it is in the free SRD. On your sheet, open a feature or spell to see its book.
+- **📚 My books** (⚙️): tick the books you use. Pick lists (subclass, race and background suggestions, the feat picker, the spell library, the level-up spell picker, the item library, the level-up planner) only offer what comes from those books. SRD content is free and always offered, and nothing already on a character is hidden or removed.
+- **Source filter** in the feat picker, spell library, level-up spell picker and item library: My books, All books, or one book.
+- 48 official books and adventures are known (core, supplements, settings, adventures, other official releases). Frost Giant is marked Homebrew.
+
 ### New in v43 — critical hits, Smite, Sneak Attack
 
 - **Critical hits.** An attack roll in your crit range shows CRIT! and offers 🎲 Roll damage right there. Crit damage doubles every die (weapon, spell, Hex, Smite, Sneak Attack) but not flat bonuses. Champions crit on 19–20 from level 3 and 18–20 from level 15, and a new "Critical hit range" effect covers homebrew. On 2014 rules, Brutal Critical and Savage Attacks add their extra weapon dice.

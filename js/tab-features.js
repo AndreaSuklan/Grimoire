@@ -18,7 +18,7 @@ function featLi(c,f,i){const mx=maxUses(c,f);const kind=featKind(f);
      <div class="rc-opts"><button class="iconbtn sm" title="${f.fav?"Unpin from the top":"Pin to the top"}" onclick="event.stopPropagation();toggleFav(${i})">${f.fav?"⭐":"☆"}</button>
      <button class="iconbtn sm" title="${f.hidden?"Show in the list again":"Hide from the list (bonuses keep working)"}" onclick="event.stopPropagation();toggleHidden(${i})">${f.hidden?"👁":"🙈"}</button>
      <button class="iconbtn sm" title="Edit" onclick="event.stopPropagation();editFeature(${i})">✏️</button></div></div></div>
-   <div class="li-body">
+   <div class="li-body">${bookLineHtml(featureBook(c,f))}
     ${kind!=="passive"||featAttackIndex(c,f)>=0||featHealIndex(c,f)>=0?`<div class="row" style="margin:8px 0">
       <button class="btn ghost small" onclick="setupFeatureAttack(${i})">⚔️ ${featAttackIndex(c,f)>=0?"Edit attack":"Set up attack"}</button>
       <button class="btn ghost small" onclick="setupFeatureHeal(${i})">💚 ${featHealIndex(c,f)>=0?"Edit healing":"Set up healing"}</button></div>`:""}
@@ -125,7 +125,7 @@ function renderFtSpellPick(){
   const list=lib.filter(x=>!q||x.name.toLowerCase().includes(q))
     .sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name)).slice(0,120);
   el.innerHTML=list.length?list.map(x=>{const on=have.has(x.name.toLowerCase());
-    return `<div class="skrow"><div class="nm" style="font-size:14px">${esc(x.name)}
+    return `<div class="skrow"><div class="nm" style="font-size:14px">${esc(x.name)} ${bookTagHtml(spellBook(cur(),x))}
       <span class="dim">${x.level===0?"cantrip":"level "+x.level}${x.conc?" · concentration":""}</span></div>
       <button class="btn ${on?"ghost":""} small" style="flex:none" ${on?"disabled":""} onclick="ftAddSpell('${jstr(x.name)}')">${on?"✓ added":"Add"}</button></div>`;}).join("")
    :(q?'<div class="empty" style="padding:10px">No match — use “Write a custom spell” below.</div>':"");}
@@ -405,19 +405,22 @@ const _mq=[];
 function qPush(fn){_mq.push(fn);}
 function qNext(){const fn=_mq.shift();if(fn)fn();else{closeModal();renderTab();}}
 /* ---- feats ---- */
-function featPicker(){const c=cur();
+let _featBook="mine";
+function featPicker(){const c=cur();_featBook="mine";
+  const feats=[...FEATS,...(db.customFeats||[])].filter(f=>f.ed==="any"||f.ed===c.edition);
   openModal(`<h2>Pick a feat ${XBTN}</h2>
-   <div class="searchwrap"><input id="featQ" placeholder="🔍 Search feats…" oninput="renderFeatList(this.value)"></div>
+   <div class="searchwrap"><input id="featQ" placeholder="🔍 Search feats…" oninput="renderFeatList(this.value)">
+   <div style="margin-top:6px">${bookSelectHtml(feats.map(f=>featBook(f,c.edition)),"mine","_featBook=this.value;renderFeatList($('#featQ').value)")}</div></div>
    <div id="featList"></div>
    <p class="dim">Numeric bonuses (+1 ability, +HP, initiative…) are applied automatically. Feats not listed here can be added as a normal feature.</p>`);
   renderFeatList("");}
 function renderFeatList(q){const c=cur();q=(q||"").toLowerCase();
   const ed=c.edition;
-  const list=[...FEATS,...(db.customFeats||[])].filter(f=>(f.ed==="any"||f.ed===ed)&&(!q||f.name.toLowerCase().includes(q)));
+  const list=[...FEATS,...(db.customFeats||[])].filter(f=>(f.ed==="any"||f.ed===ed)&&bookPass(featBook(f,ed),_featBook)&&(!q||f.name.toLowerCase().includes(q)));
   $("#featList").innerHTML=list.map(f=>{
     const has=c.features.some(x=>x.source==="feat"&&x.name===f.name);
     return `<div class="li"><div class="li-head" onclick="this.parentElement.classList.toggle('open')">
-     <div class="li-title">${esc(f.name)}${f.ed!=="any"?` <span class="tag">${f.ed}</span>`:""}${f.custom?' <span class="tag" style="color:var(--gold);border-color:var(--gold)">custom</span>':""}</div>
+     <div class="li-title">${esc(f.name)} ${bookTagHtml(featBook(f,ed))}${f.ed!=="any"?` <span class="tag">${f.ed}</span>`:""}${f.custom?' <span class="tag" style="color:var(--gold);border-color:var(--gold)">custom</span>':""}</div>
      <button class="btn small ${has?"ghost":""}" onclick="event.stopPropagation();${has?"toast('Already taken')":`takeFeat('${jstr(f.name)}','${jstr(f.ed)}')`}">${has?"✓":"Add"}</button></div>
      <div class="li-body"><p>${esc(f.desc)}</p></div></div>`;}).join("")||'<div class="empty">No matches</div>';
   $("#featList").insertAdjacentHTML("beforeend",'<button class="btn ghost small" style="margin-top:6px" onclick="featEditor(-1)">＋ Create custom feat</button>');}
@@ -467,7 +470,9 @@ function applyASI(){const c=cur();
   touch();toast("💪 "+a1.toUpperCase()+" +1, "+a2.toUpperCase()+" +1");qNext();}
 /* ---- level-up planner (roadmap) ---- */
 function plannerModal(){const c=cur();
-  const featNames=[...FEATS,...(db.customFeats||[])].map(f=>f.name).filter((n,i,arr)=>arr.indexOf(n)===i);
+  /* My books narrows the list; a feat already planned stays offered */
+  const planned=new Set(Object.values(c.plan||{}).map(p=>p&&p.feat).filter(Boolean));
+  const featNames=[...FEATS,...(db.customFeats||[])].filter(f=>planned.has(f.name)||bookOn(featBook(f,c.edition))).map(f=>f.name).filter((n,i,arr)=>arr.indexOf(n)===i);
   const rows=[];
   for(const k of c.classes){
     for(const L of (ASI_LEVELS[k.name]||ASI_DEFAULT)){

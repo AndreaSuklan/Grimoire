@@ -1806,6 +1806,80 @@ function runSelfTests(){
     const fx=autoEffects("Improved Divine Smite","");eq(fx[0].t,"dmg.melee");eq(fx[0].v,"1d8");eq(fx[0].dType,"radiant");
     eq(autoEffects("Radiant Strikes","")[0].v,"1d8");});
 
+
+  /* ---- sources (v44) ---- */
+  t("every source in the book table is complete and grouped",()=>{
+    for(const [id,b] of Object.entries(SOURCES)){ok(b.n&&typeof b.n==="string",id+" name");ok(SOURCE_GROUPS[b.g],id+" group "+b.g);
+      ok(typeof b.y==="number",id+" year");ok(["2014","2024","any"].includes(b.ed),id+" edition");}
+    eq(sourceId("xge"),"XGE");eq(sourceId("idrotf"),"IDRotF");eq(sourceId("nope"),"");eq(sourceName("PHB"),"Player's Handbook (2014)");});
+  t("every catalog subclass has a book; SRD ones are marked SRD",()=>{
+    for(const ed in SUBCLASS_CATALOG)for(const cls in SUBCLASS_CATALOG[ed])for(const n of SUBCLASS_CATALOG[ed][cls]){
+      const b=subclassBook(ed,cls,n);ok(b,ed+" "+cls+" "+n);eq(b.srd,(SRD_SUBS[ed]||[]).includes(normSub(n)),n+" srd");}
+    eq(subclassBook("2014","Barbarian","Path of the Zealot").id,"XGE");
+    eq(subclassBook("2014","Barbarian","Zealot").id,"XGE","typed short name");
+    eq(subclassBook("2024","Warlock","Archfey Patron").id,"XPHB");
+    eq(subclassBook("2014","Cleric","Death Domain").id,"DMG");
+    eq(subclassBook("2014","Rogue","My Homebrew Path"),null,"unknown subclass: no book");});
+  t("every spell-name book and origin entry points at a known source",()=>{
+    Object.keys(SPELL_SOURCES_5ET).forEach(k=>ok(sourceId(k),"spell source "+k));
+    [...RACES,...FEATS,...BACKGROUNDS].forEach(x=>{ok(sourceId(x.book),x.name+" book");if(x.book24)ok(sourceId(x.book24),x.name+" book24");});
+    eq(raceBook(findRace("Frost Giant")).id,"HB");eq(raceBook(findRace("Tiefling")).srd,true);eq(raceBook(findRace("Elf (Wood)")).srd,false);
+    eq(backgroundBook(findBackground("Acolyte")).srd,true);eq(backgroundBook(findBackground("Sage")).srd,false);});
+  t("a feat's book follows the character's edition",()=>{
+    const actor=FEATS.find(f=>f.name==="Actor");eq(featBook(actor,"2014").id,"PHB");eq(featBook(actor,"2024").id,"XPHB");
+    eq(featBook(FEATS.find(f=>f.name==="Martial Adept"),"2024").id,"PHB","not reprinted in 2024");
+    const sk=FEATS.find(f=>f.name==="Skilled");eq(featBook(sk,"2014").srd,false);eq(featBook(sk,"2024").srd,true);
+    eq(featBook(FEATS.find(f=>f.name==="Grappler"),"2014").srd,true);
+    eq(featBook({name:"My feat",custom:true},"2014"),null,"custom feat: no book");});
+  t("spell books: SRD library spells are PHB/XPHB, others by name; links unchanged",()=>{
+    const keep14=SRD.spells2014,keep24=SRD.spells2024;
+    try{SRD.spells2014=null;SRD.spells2024=null;
+      const c=mk(x=>{x.edition="2014";});
+      const fb=spellBook(c,{name:"Fireball"});eq(fb.id,"PHB");eq(fb.srd,true);
+      const bb=spellBook(c,{name:"Booming Blade"});eq(bb.id,"TCE");eq(bb.srd,false);
+      eq(spellBook(c,{name:"Homebrew Zap"}),null);
+      eq(spellRefUrl(c,{name:"Booming Blade"}),"https://5e.tools/spells.html#booming%20blade_tce");
+      /* the links built from the book are exactly what the old code built, for every official name */
+      const old=(c,nm)=>{const k=nm.toLowerCase(),ed=c.edition;const lib=spellsFor(c);
+        if(lib?lib.some(x=>String(x.name).toLowerCase()===k):(ed!=="2024"&&srdClassIndex14().has(k)))return null;
+        const srcs=spellSourceIndex().get(k);if(!srcs)return null;
+        const src=ed==="2024"&&srcs.includes("xphb")?"xphb":(srcs.find(x=>x!=="xphb")||srcs[0]);
+        return "https://5e.tools/spells.html#"+encodeURIComponent(k)+"_"+src;};
+      const names=new Set(Object.values(SPELL_SOURCES_5ET).flatMap(v=>v.split("|")));
+      for(const ed of ["2014","2024"]){c.edition=ed;for(const nm of names)eq(spellRefUrl(c,{name:nm}),old(c,nm),ed+" "+nm);}
+      c.edition="2024";SRD.spells2024=[{name:"Fireball",level:3}];const f24=spellBook(c,{name:"Fireball"});eq(f24.id,"XPHB");eq(f24.srd,true);
+    }finally{SRD.spells2014=keep14;SRD.spells2024=keep24;}});
+  t("feature books: class, subclass, race, background, feat; none for your own",()=>{
+    const c=mk(x=>{x.edition="2014";x.classes=[{name:"Barbarian",subclass:"Path of the Zealot",level:3}];x.race="Frost Giant";x.background="Sage";});
+    const cb=featureBook(c,{name:"Rage",cls:"Barbarian",source:"class"});eq(cb.id,"PHB");eq(cb.srd,true);
+    eq(featureBook(c,{name:"Path of the Zealot — level 3 feature",cls:"Barbarian",source:"class",ph:true}).id,"XGE");
+    eq(featureBook(c,{name:"Giant Stature",source:"race"}).id,"HB");
+    eq(featureBook(c,{name:"Researcher (Sage)",source:"background"}).id,"PHB");
+    c.edition="2024";eq(featureBook(c,{name:"Alert",source:"feat"}).id,"XPHB");
+    eq(featureBook(c,{name:"My notes"}),null);
+    eq(classBook("2014","Artificer").id,"TCE");eq(classBook("2024","Wizard").id,"XPHB");});
+  t("My books narrows pick lists, never SRD or custom entries",()=>{
+    db.booksOff=["XGE"];
+    eq(bookOn(bookRef("XGE")),false);eq(bookOn(bookRef("TCE")),true);eq(bookOn(bookRef("PHB",true)),true);eq(bookOn(null),true);
+    db.booksOff=["PHB"];eq(bookOn(bookRef("PHB",true)),true,"SRD entry");eq(bookOn(bookRef("PHB",false)),false);
+    eq(bookPass(bookRef("PHB",false),"all"),true);eq(bookPass(bookRef("XGE"),"XGE"),true);eq(bookPass(bookRef("TCE"),"XGE"),false);eq(bookPass(null,"XGE"),false);
+    db.booksOff=["XGE"];
+    const html=bookOptionsHtml([{name:"Path of the Zealot",book:bookRef("XGE")},{name:"Path of the Berserker",book:bookRef("PHB",true)},{name:"Mine",book:null}]);
+    ok(!/Zealot/.test(html),"switched-off book hidden");ok(/label="Path of the Berserker · PHB"/.test(html),"labelled");ok(/value="Mine"/.test(html),"custom kept");
+    db.booksOff=[];});
+  t("the feat picker shows books and filters by My books and by its own source filter",()=>{
+    const c=mk(x=>{x.edition="2024";});db.customFeats=[{name:"House Feat",ed:"any",custom:true,uses:0,recharge:"long",fx:[],desc:""}];
+    const box=document.createElement("div");box.id="featList";document.body.appendChild(box);
+    try{db.booksOff=["XPHB"];_featBook="mine";renderFeatList("");
+      ok(!/li-title">Actor\b/.test(box.innerHTML),"non-SRD 2024 feat hidden");ok(/li-title">Skilled\b/.test(box.innerHTML),"SRD feat kept");ok(/House Feat/.test(box.innerHTML),"custom kept");
+      _featBook="all";renderFeatList("");ok(/li-title">Actor\b/.test(box.innerHTML),"All books");ok(/class="tag book"[^>]*>XPHB</.test(box.innerHTML),"book tag");
+      _featBook="PHB";renderFeatList("");ok(/li-title">Martial Adept\b/.test(box.innerHTML),"one book");ok(!/li-title">Actor\b/.test(box.innerHTML)&&!/House Feat/.test(box.innerHTML),"others hidden");
+    }finally{box.remove();db.booksOff=[];_featBook="mine";}});
+  t("My books survives load and backups, and bad values are dropped",()=>{
+    const d=normalizeDb({characters:[],booksOff:["xge","XGE","nope",5,null,"TCE"]});
+    eq(JSON.stringify(d.booksOff),JSON.stringify(["XGE","TCE"]));
+    eq(JSON.stringify(normalizeDb({characters:[],booksOff:"XGE"}).booksOff),"[]");
+    const u=usedBooks();ok(u.includes("XGE")&&u.includes("PHB")&&u.includes("HB")&&u.includes("TCE"),"used books listed");ok(u.every(id=>SOURCES[id]),"all known");});
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;

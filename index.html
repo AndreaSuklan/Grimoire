@@ -132,6 +132,7 @@ hr{border:none;border-top:1px solid var(--line);margin:12px 0}
 .tag{font-size:10.5px;background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:var(--dim);white-space:nowrap}
 .tag.c{color:var(--gold);border-color:var(--gold)}
 .tag.r{color:var(--blue);border-color:var(--blue)}
+.tag.book{cursor:pointer;letter-spacing:.02em}
 
 /* modal */
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100;display:none;align-items:flex-end;justify-content:center}
@@ -229,6 +230,7 @@ textarea{min-height:80px;resize:vertical}
 
 <!-- Rules data first (plain tables, later files may use earlier ones), then the app logic, then init below. Keep in sync with ASSETS in sw.js. -->
 <script src="data/rules.js"></script>
+<script src="data/sources.js"></script>
 <script src="data/effects.js"></script>
 <script src="data/subclasses.js"></script>
 <script src="data/spells.js"></script>
@@ -267,6 +269,4 @@ function loadSelfTests(){
 </script>
 </body>
 </html>
-<!-- Grimoire v43 -->
-
-
+<!-- Grimoire v44 -->

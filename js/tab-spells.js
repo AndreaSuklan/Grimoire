@@ -108,7 +108,7 @@ function renderSpells(){const c=cur();const sc=c.spellcasting;const pb=profBonus
             :lv>0?`<button class="btn small" onclick="event.stopPropagation();${linkedAttackIndex(c,s)>=0||spellHealIndex(c,s)>=0?`castSpellAttack(${i})`:`castSpell(${lv},${s.conc?`'${jstr(s.name)}'`:"null"})`}">Cast</button>`:""}
           <button class="iconbtn" onclick="event.stopPropagation();spellMenu(${i})">⋮</button></div>
         <div class="li-body">
-          <div class="dim">${esc(s.school||"")} · ${esc(s.components||"")}${s.duration?" · "+esc(s.duration):""}</div>
+          <div class="dim">${esc(s.school||"")} · ${esc(s.components||"")}${s.duration?" · "+esc(s.duration):""}</div>${bookLineHtml(spellBook(c,s))}
           <p>${esc(s.desc||"").replace(/\n+/g,"</p><p>")}</p>
           ${s.higher?`<p><b>At higher levels.</b> ${esc(s.higher)}</p>`:""}</div>
       </div>`).join("")}`).join(""):'<div class="empty">No spells yet. Add from the SRD library or create custom ones.</div>'}
@@ -216,14 +216,15 @@ function checkLevelUpChoices(c,prev){ /* prev = {levels:{cls:lv}, maxLv} — que
     const newLv=maxSlotLv(c)>(prev.maxLv||0);
     if(dS>0||dC>0||newLv)qPush(()=>spellPickModal(k.name,dS,dC,after.mode));}
   if(_mq.length)qNext();}
-let spQ="",spLvF="all";
+let spQ="",spLvF="all",spBookF="mine";
 function spellPickModal(cls,dS,dC,mode){const c=cur();
-  spQ="";spLvF="all";
+  spQ="";spLvF="all";spBookF="mine";
   const mx=Math.max(1,maxSlotLv(c));
   openModal(`<h2>New spells — ${esc(cls)} ${XBTN}</h2>
    <p class="dim">${mode==="known"?"You can learn":"You can prepare"} <b>${dS}</b> new spell${dS===1?"":"s"}${dC?` and <b>${dC}</b> cantrip${dC===1?"":"s"}`:""} (suggested). Pick from the ${esc(cls)} list up to spell level ${mx}.</p>
    <div class="searchwrap"><input placeholder="🔍 Search…" oninput="spQ=this.value;debounced(renderSpellPick)">
    <div class="filter-pills" id="spkLv">${["all",0,...Array.from({length:mx},(_,i)=>i+1)].map(l=>`<button class="pill ${l==="all"?"on":""}" onclick="spLvF='${l}';$$('#spkLv .pill').forEach(p=>p.classList.remove('on'));this.classList.add('on');renderSpellPick()">${l==="all"?"All":l===0?"Cantrips":"Lv "+l}</button>`).join("")}</div></div>
+   <div style="margin-top:6px">${bookSelectHtml((spellsFor(c)||[]).map(s=>spellBook(c,s)),"mine","spBookF=this.value;renderSpellPick()")}</div>
    <div id="spkList" data-cls="${esc(cls)}"></div>
    <div class="spacer"></div>
    <button class="btn" style="width:100%" onclick="applySpellPick()">Add selected (<span id="spkCnt">0</span>)</button>
@@ -238,11 +239,12 @@ function renderSpellPick(){const c=cur();const cls=$("#spkList").dataset.cls;
     /* oath/domain spells are added for free as always prepared, so they aren't offered as picks */
     ["base","expanded"].includes(why(s))&&
     (spLvF==="all"||s.level===+spLvF)&&
+    bookPass(spellBook(c,s),spBookF)&&
     (!q||s.name.toLowerCase().includes(q)))
    .sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name)).slice(0,200);
   $("#spkList").innerHTML=list.map(s=>`<label style="display:flex;align-items:center;gap:10px;padding:7px 4px;text-transform:none;font-size:15px;color:var(--txt);border-bottom:1px solid var(--line)">
     <input type="checkbox" class="spkBox" value="${esc(s.name)}" onchange="$('#spkCnt').textContent=$$('.spkBox').filter(b=>b.checked).length">
-    <span style="flex:1">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${spellReasonTag(why(s),cls)}</span>
+    <span style="flex:1">${esc(s.name)} ${s.conc?'<span class="tag c">C</span>':""}${s.ritual?'<span class="tag r">R</span>':""}${spellReasonTag(why(s),cls)} ${bookTagHtml(spellBook(c,s))}</span>
     <span class="dim">${s.level===0?"cantrip":"lv "+s.level}</span></label>`).join("")||'<div class="empty">No matches</div>';}
 function applySpellPick(){const c=cur();
   const names=$$(".spkBox").filter(b=>b.checked).map(b=>b.value);
