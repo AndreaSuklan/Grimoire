@@ -56,6 +56,10 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v41 — lighter app
+
+- The self-tests moved out of `index.html` into `tests/selftest.js`, loaded only with `?selftest=1`. The app your phone downloads is about 22% smaller (642 KB → 500 KB). Nothing else changes.
+
 ### New in v40 — links that survive renames
 
 - **Spells have their own id.** Spell attacks and healing entries link to the spell itself, not its name, so editing the spell can't break the link. Old saves are converted when you open the app.
@@ -233,7 +237,8 @@ Open http://localhost:8080. (Opening `index.html` directly also works, minus off
 Open `http://localhost:8080/index.html?selftest=1` — the app runs its built-in regression
 suite (dice, formulas, AC, spell slots, rests, damage & concentration, save-file migration)
 and shows a pass/fail report over the app. It never touches localStorage and restores your
-characters when it finishes; without the `?selftest=1` flag it does nothing at all.
+characters when it finishes. The suite lives in `tests/selftest.js` and is only downloaded with
+the `?selftest=1` flag, so the installed app doesn't carry it.
 Run it after every change, and add a check whenever you fix a bug.
 
 Headless, from a terminal (needs Node.js): `npm install` once, then `npm test`. The same check runs

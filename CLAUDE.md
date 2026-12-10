@@ -23,7 +23,8 @@ Desktop; every change arrives as a small pull request.
 
 | File | What |
 | --- | --- |
-| `index.html` | The whole app: CSS, HTML shell, data tables, app logic, self-tests |
+| `index.html` | The app: CSS, HTML shell, data tables, app logic |
+| `tests/selftest.js` | The self-test suite, loaded by `index.html` only with `?selftest=1` (never shipped to phones, never cached by the service worker) |
 | `sw.js` | Service worker. `CACHE_VERSION` is the app's **one release number** |
 | `manifest.webmanifest`, `icon-*.png` | PWA install metadata |
 | `tests/run-selftests.js` | Runs the built-in self-tests in headless Chromium (`npm test`) |
@@ -57,7 +58,7 @@ Sections start with a banner comment: `grep -n "/\* =\{10,\}" index.html` lists 
 | MAIN TAB | abilities, HP, attacks (weapon / spell / ability), healing, allies, damage & death saves, rests, defenses |
 | SKILLS / SPELLS / INVENTORY / FEATURES TABS | one renderer and its editors per tab; level-up spell picker; feats, ASI, planner |
 | SRD DATABASE / SRD BROWSERS | IndexedDB cache of the downloaded SRD (Open5e + 5e-bits), library browsers |
-| SELF-TESTS | `runSelfTests()` — only runs with `?selftest=1` |
+| SELF-TESTS | `loadSelfTests()` — with `?selftest=1`, loads `tests/selftest.js` and runs `runSelfTests()` |
 | INIT | `load()` → `loadSrd()` → open last character → register service worker |
 
 Everything is a global function (inline `onclick="…"` handlers call them by name), so keep new code global too.
@@ -127,11 +128,11 @@ belongs in `ruleEffects` so it shows up in every breakdown for free.
 
 ## Testing
 
-- Built-in suite: `runSelfTests()` in `index.html`. Add tests with `t("what it guards", () => { … })`,
+- Suite: `runSelfTests()` in `tests/selftest.js` (a classic script sharing the app's globals). Add tests with `t("what it guards", () => { … })`,
   using `mk(c => { … })` for a fresh character and `eq` / `ok` / `rng` asserts. Side effects (save, toast,
   modals, confirm, prompt) are stubbed; the real `db` is restored afterwards.
 - Run: `npm install` once, then `npm test` (headless Chromium, exits non-zero on any failure or page error).
-  Or open `index.html?selftest=1` in a browser served over http.
+  Or open `index.html?selftest=1` in a browser served over http (the test file is fetched, so `file://` won't do).
 - Ad-hoc probing with Playwright: app functions are globals, so `page.evaluate(() => { const c = migrate(newCharacter()); … })` works.
   `syncClassFeatures` needs `SRD.classes` set (e.g. `{}`) when the library isn't downloaded.
 - From the cloud container, `api.open5e.com` is blocked; `raw.githubusercontent.com` works.
