@@ -1,0 +1,129 @@
+# Grimoire — developer notes
+
+Offline D&D 5e character manager (2014 and 2024 rules) for phones. A PWA served from GitHub Pages:
+plain HTML/CSS/JS, **no build step, no runtime dependencies**. The owner pulls changes with GitHub
+Desktop; every change arrives as a small pull request.
+
+## Standing rules (from the owner)
+
+- **All UI text in English**, consistently.
+- **Bonuses are generic.** Any bonus (Rage, Bless, an item, a feat…) goes through the effects engine and
+  shows as its own named line in the To hit / Damage / ⓘ breakdowns. Never special-case one class or buff.
+- **Ask before assuming** on rules interpretation, scope, data model or UX. Batch questions, ranked by impact.
+  No implementation before the plan is approved. No sweeping refactors without approval.
+- **Small, independently shippable PRs.** Each fix gets a self-test that fails before and passes after.
+- **Never describe an app setting without checking the code** for it first.
+- **Coherence:** match existing naming, data model and UI patterns. If something existing is inconsistent,
+  flag it instead of silently copying or "fixing" it.
+- **Non-SRD content** (subclasses, spells outside the SRD): names, levels and our own "(Summary)" paraphrases
+  only — never book text. Every non-SRD item gets a 📖 link (5etools by default, D&D Beyond as a setting).
+- **Both editions:** when a subclass or rule exists in 2014 and 2024, support both (`c.edition`).
+
+## Files
+
+| File | What |
+| --- | --- |
+| `index.html` | The whole app: CSS, HTML shell, data tables, app logic, self-tests |
+| `sw.js` | Service worker. `CACHE_VERSION` is the app's **one release number** |
+| `manifest.webmanifest`, `icon-*.png` | PWA install metadata |
+| `tests/run-selftests.js` | Runs the built-in self-tests in headless Chromium (`npm test`) |
+| `tests/check-version.js` | Checks the release number is consistent / bumped |
+| `.github/workflows/selftest.yml` | CI: both checks on every PR and on main |
+
+## Every change: release checklist
+
+1. Bump `CACHE_VERSION` in `sw.js` (`grimoire-v34` → `grimoire-v35`) **and** the last line of `index.html`
+   (`<!-- Grimoire v35 -->`). Installed phones only pick up new files when the cache name changes.
+   CI fails a PR that changes app files without a bump.
+2. Add or update self-tests (see Testing). Run `npm test`.
+3. Add a "New in v35" section to `README.md` for user-visible changes (older headings say v1.x; the
+   number now matches `CACHE_VERSION`).
+
+## Map of index.html
+
+Sections start with a banner comment: `grep -n "/\* =\{10,\}" index.html` lists them.
+
+| Banner | What lives there |
+| --- | --- |
+| CONSTANTS | abilities, skills, conditions, damage types, classes, hit dice, slot tables, subclass catalog |
+| EFFECTS / FEATS / LEVEL-UP DATA | `EFFECT_GROUPS` (all effect targets), scopes, built-in subclasses (`BUILTIN_SUBS`), subclass spell data, races, feats, backgrounds, `BUFFS` |
+| HELPERS | `$`, `esc`, `jstr`, `mod`, `fmt`, `uid`, `toast`, dice (`rollDie`, `rollExpr`) |
+| STATE & STORAGE | `db`, `save`, `load`, `migrate` (upgrades any old/hand-edited save), `newCharacter`, core maths |
+| EFFECTS ENGINE | `evalFormula`, `activeEffects`, `ruleEffects`, `effectsFor`, `bonusFor`/`bonusDetail`/`diceDetail`, buffs, concentration, AC, item enrichment, breakdown popups, effects editor |
+| NAVIGATION / STATUS STRIP / MODAL / DICE ROLLER | screens, `renderTab`, `openModal`, `d20Roll`, roll log |
+| CHARACTER LIST | list, export, print sheet |
+| CLASS AUTOMATION ENGINE | expected class features, `syncClassFeatures`, subclass spells, `autoSlotsFromClasses` |
+| NEW CHARACTER WIZARD / IDENTITY / LEVEL EDITOR | creation flow, `editIdentity`, `saveIdentity` |
+| MAIN TAB | abilities, HP, attacks (weapon / spell / ability), healing, allies, damage & death saves, rests, defenses |
+| SKILLS / SPELLS / INVENTORY / FEATURES TABS | one renderer and its editors per tab; level-up spell picker; feats, ASI, planner |
+| SRD DATABASE / SRD BROWSERS | IndexedDB cache of the downloaded SRD (Open5e + 5e-bits), library browsers |
+| SELF-TESTS | `runSelfTests()` — only runs with `?selftest=1` |
+| INIT | `load()` → `loadSrd()` → open last character → register service worker |
+
+Everything is a global function (inline `onclick="…"` handlers call them by name), so keep new code global too.
+
+## Data model
+
+`db` (localStorage key `grimoire_v1`): `{characters[], currentId, customSubs[], customRaces[], customFeats[],
+rollLog[] (max 60), refSite: "5etools"|"ddb"}`. The SRD library is separate, in IndexedDB `grimoire_srd`.
+
+A character (see `newCharacter()` for defaults, `migrate()` for every accepted shape):
+
+- identity: `id`, `name`, `edition` ("2014"|"2024"), `race`, `background`, `alignment`, `xp`, `color`, `updated`
+- `classes[]`: `{name, subclass, level, subChoice?}` — first entry is the starting class (saves, hit die)
+- `abilities{str…cha}` (base scores; effects add on top via `abl()`), `saveProf{}`, `skills{key: 0|1|2}`, `jack`
+- `hp{max (base, before effects), current, temp}`, `hitDice{die, total, used}`, `deathSaves{s,f}`
+- `ac` + `acMode` ("auto" from equipment | "manual"), `initMisc`, `speed`, `conditions[]`, `exhaustion`, `inspiration`
+- `defenses{dmg{type: "resist"|"immune"|"vuln"}, condimm[], custom[]}`
+- `spellcasting{ability, auto, artUp, slots{1..9: {max,used}}, pact{level,max,used}, spells[]}`
+- `inventory{items[], currency{cp,sp,ep,gp,pp}}` — items have a stable `id`, `cat`, `qty`, `equipped`, `attuned`, `effects[]`, `armor{}`/`weapon{}`
+- `features[]` — stable `id`, `uses` (number or formula), `usesLeft`, `recharge` ("long"|"short"|"short1"), `effects[]`, `source`/`fid`/`cls` for class features, `grants{spells,summons}`
+- `attacks[]` — `kind` "melee"|"ranged"|"spell"|"ability", `dmgParts[{d,t,up?}]`, links: `itemId`, `ammoId`, `spellRef` (name), `featId`
+- `heals[]` — Healing section entries, linked by `featId` or `spellRef`
+- `activeBuffs[]` (buff names), `customBuffs[]`, `buffTargets{buffName: scope}`, `concentration` (name or null), `wildSurge`
+- `companions[]` (allies, summons, forms), `journal[]`, `plan{}` (level-up planner), `notes`, `details{}`, `profs{}`, `encVariant`
+
+**Identity:** items and features link by stable `id`. Spells, buffs, concentration, granted spells
+(`fromFeature`) and summons (`src`) still link **by name** — renaming breaks those links. Fixing this is planned
+(audit PR F); don't add new name-based links.
+
+## Effects engine
+
+An effect is `{t, v, on?, ab?, dt?, dType?, ed?, when?}`:
+
+- `t` target, from `EFFECT_GROUPS` (`abl.str`, `save.all`, `skill.stealth`, `check.dex`, `ac`, `init`, `speed`, `hpmax`,
+  `atk.melee`, `dmg.all`, `dmg.any`, `spell.dc`, `dmg.spell`, `ability.dc`, `dmg.ability`, `heal`, `resist.fire`, `condimm.Prone`, `custom.resist`…). `x.all` reaches every `x.*`.
+- `v` number, formula string (`prof`, `level`, `str`…`cha` modifiers, class names = class level, `min`/`max`, ternaries),
+  or dice (`"1d6"`, `"-1d4"`, damage targets only). Dice are rolled with the damage, never added to flat totals.
+- `on` scope: `{k:"self"}` (carrying item), `{k:"item",id}`, `{k:"spell",name}`, `{k:"school",v}`, `{k:"cantrip"}`,
+  `{k:"ask",what}` (buff target picked when switched on). A broken scope matches nothing, never everything.
+- `ab` only for attacks using that ability (Rage: str); `dt` damage-type filter; `dType` damage type of dice;
+  `ed` edition-only; `when` "armored"|"unarmored".
+
+Sources, all through `activeEffects(c)`: features, equipped (and attuned if needed) items, active buffs, Wild
+Surge, and `ruleEffects(c)` (2024 exhaustion, armour Str requirement, variant encumbrance). Read numbers with
+`bonusFor` / `bonusDetail` (named lines for breakdowns) / `diceDetail`. A new rule that changes a number
+belongs in `ruleEffects` so it shows up in every breakdown for free.
+
+## Conventions
+
+- **Escaping:** any text from the player, an import or the SRD goes through `esc()` in HTML. Strings inside
+  inline JS attributes use `jstr()`. Never interpolate a raw field into markup, even a "safe" one like a colour.
+- **Mutations:** change `cur()`, then `touch()` (stamps `updated` and saves), then `renderTab()`.
+- **`migrate()` must survive any JSON** (partial, old, hand-edited, hostile): coerce types, clamp numbers,
+  validate enums, drop what can't be understood. It runs on every load and on import.
+- **Never fail silently:** `reportError` / `toast` for problems; destructive actions `confirm()` first;
+  cancelling must cost nothing (ask before spending a slot or a use).
+- **Modals:** `openModal(html)` / `closeModal()`; level-up prompts queue with `qPush` / `qNext`.
+- **Rules data** lives in the data tables, not in logic. Uses formulas: `KNOWN_USES`, `CLASS_USES` (edition-aware).
+
+## Testing
+
+- Built-in suite: `runSelfTests()` in `index.html`. Add tests with `t("what it guards", () => { … })`,
+  using `mk(c => { … })` for a fresh character and `eq` / `ok` / `rng` asserts. Side effects (save, toast,
+  modals, confirm, prompt) are stubbed; the real `db` is restored afterwards.
+- Run: `npm install` once, then `npm test` (headless Chromium, exits non-zero on any failure or page error).
+  Or open `index.html?selftest=1` in a browser served over http.
+- Ad-hoc probing with Playwright: app functions are globals, so `page.evaluate(() => { const c = migrate(newCharacter()); … })` works.
+  `syncClassFeatures` needs `SRD.classes` set (e.g. `{}`) when the library isn't downloaded.
+- From the cloud container, `api.open5e.com` is blocked; `raw.githubusercontent.com` works.

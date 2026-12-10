@@ -167,7 +167,7 @@ It now behaves like a native app: home-screen icon, fullscreen, works offline. F
 ## Updating the app
 
 1. Edit the files (yourself, or ask Claude for changes) and re-upload to GitHub.
-2. **Important:** in `sw.js`, bump the version string, e.g. `grimoire-v1` → `grimoire-v2`. This tells installed phones to fetch the new files.
+2. **Important:** in `sw.js`, bump the version string, e.g. `grimoire-v34` → `grimoire-v35`, and the last line of `index.html` to match (`<!-- Grimoire v35 -->`). This tells installed phones to fetch the new files. The number is the app's release number.
 3. On the phone, close and reopen the app (twice at most). Done — no reinstall ever needed.
 
 ## Test locally on your PC
@@ -186,6 +186,10 @@ suite (dice, formulas, AC, spell slots, rests, damage & concentration, save-file
 and shows a pass/fail report over the app. It never touches localStorage and restores your
 characters when it finishes; without the `?selftest=1` flag it does nothing at all.
 Run it after every change, and add a check whenever you fix a bug.
+
+Headless, from a terminal (needs Node.js): `npm install` once, then `npm test`. The same check runs
+automatically on every pull request (GitHub Actions), together with a check that `sw.js` was bumped.
+Developer notes (architecture, data model, conventions) are in [CLAUDE.md](CLAUDE.md).
 
 ## Your data
 
