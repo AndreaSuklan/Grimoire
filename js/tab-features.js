@@ -8,7 +8,7 @@ function featLi(c,f,i){const mx=maxUses(c,f);const kind=featKind(f);
   const g=f.grants||{};
   return `<div class="li" data-k="f:${esc(f.name)}">
    <div class="li-head rc" onclick="this.parentElement.classList.toggle('open')">
-    <div class="rc-main"><div class="li-title">${esc(f.name)}${refLinkHtml(featureRefUrl(c,f))}${fx} ${f.source==="feat"?'<span class="tag" style="color:var(--accent2);border-color:var(--accent2)">feat</span>':""}${f.source==="race"?'<span class="tag" style="color:var(--blue);border-color:var(--blue)">race</span>':""}${f.source==="background"?'<span class="tag" style="color:var(--green);border-color:var(--green)">background</span>':""}${f.cls?`<span class="tag">${esc(f.cls)}${f.minLv?" · lv "+f.minLv:""}</span>`:""}${f.slotCast?'<span class="tag c">uses spell slot</span>':""}${(g.spells||[]).length?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="grants spells">✨ ${g.spells.length}</span>`:""}${(g.summons||[]).length?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="can summon a creature">🐾 ${g.summons.length}</span>`:""}${f.ph&&f.desc===PH_TEXT?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">paste text</span>':""}</div>
+    <div class="rc-main"><div class="li-title">${esc(f.name)}${refLinkHtml(featureRefUrl(c,f))}${fx} ${f.source==="feat"?'<span class="tag" style="color:var(--accent2);border-color:var(--accent2)">feat</span>':""}${f.source==="race"?'<span class="tag" style="color:var(--blue);border-color:var(--blue)">race</span>':""}${f.source==="background"?'<span class="tag" style="color:var(--green);border-color:var(--green)">background</span>':""}${f.source==="invocation"?'<span class="tag" style="color:var(--accent2);border-color:var(--accent2)">invocation</span>':""}${f.source==="pactboon"?'<span class="tag" style="color:var(--accent2);border-color:var(--accent2)">pact boon</span>':""}${f.invRef?" "+bookTagHtml(featureBook(c,f)):""}${f.cls?`<span class="tag">${esc(f.cls)}${f.minLv?" · lv "+f.minLv:""}</span>`:""}${f.slotCast?'<span class="tag c">uses spell slot</span>':""}${(g.spells||[]).length?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="grants spells">✨ ${g.spells.length}</span>`:""}${(g.summons||[]).length?`<span class="tag" style="color:var(--accent2);border-color:var(--accent2)" title="can summon a creature">🐾 ${g.summons.length}</span>`:""}${f.ph&&f.desc===PH_TEXT?'<span class="tag" style="color:var(--gold);border-color:var(--gold)">paste text</span>':""}</div>
      ${kind!=="passive"||mx>0?`<div class="rc-meta">
       ${kind!=="passive"?`<span class="kind-chip">${KIND_TAG[kind]||kind}</span>`:""}
       ${mx>0?`<span class="uses-txt"><b>${f.usesLeft??mx}/${mx}</b> uses · ${f.recharge==="short"?"🌙 short rest":f.recharge==="short1"?"🌙 +1 per short rest":"☀️ long rest"}</span>`:""}</div>`:""}${featLinkLines(c,f)}</div>
@@ -42,6 +42,8 @@ function renderFeat(){const c=cur();
       <button class="pill" onclick="syncClassFeaturesUI(cur(),false);renderTab()" title="Re-sync class features">🔄</button>
       <button class="pill" onclick="featPicker()">🏅 Feat</button>
       <button class="pill" onclick="editFeature(-1)">＋ Add</button></div></div>
+    ${classLv(c,"Warlock")||invGranted(c)||invFeatures(c).length?`<div class="skrow" style="margin-bottom:6px"><div class="nm" style="font-size:15px">🔮 Eldritch Invocations <span class="dim">${invFeatures(c).length} of ${invKnownMax(c)}</span></div>
+      <button class="btn small ${invOpen(c)?"":"ghost"}" style="flex:none" onclick="invocationPickModal()">${invOpen(c)?"Choose "+invOpen(c):"Manage"}</button></div>`:""}
     ${SRD.classes?"":'<div class="dim" style="margin-bottom:8px">💡 Download the SRD library (⚙️ on home screen) to auto-add class & subclass features.</div>'}
     ${c.features.length?`
       ${fav.length?`<div class="dim" style="margin:6px 0;font-weight:700;letter-spacing:.05em;color:var(--gold)">⭐ PINNED — always on top</div>`+list(fav):""}
@@ -101,6 +103,7 @@ function ftCapture(){ /* pull the open editor's fields back into the draft */
   _ftDraft.kind=$("#ft_kind").value;
   _ftDraft.slotCast=$("#ft_slot").checked;
   _ftDraft.effects=fxCollect();
+  _ftDraft.grants.invocations=Math.max(0,Math.min(10,Math.floor(+$("#ft_inv").value||0)));
   _ftDraft.desc=$("#ft_desc").value;}
 const ftBack=()=>`<button class="iconbtn" title="Back to the feature" onclick="editFeature(_ftDraft.i,true)">↩</button>`;
 /* ---- sub-menu: granted spells ---- */
@@ -327,7 +330,8 @@ function editFeature(i,keepDraft){const c=cur();
     _ftDraft={i,name:src.name,uses:src.uses||0,recharge:src.recharge||"long",kind:src.kind||"",
       slotCast:!!src.slotCast,effects:JSON.parse(JSON.stringify(src.effects||[])),desc:src.desc||"",
       grants:{spells:[...(((src.grants||{}).spells)||[])],
-              summons:JSON.parse(JSON.stringify(((src.grants||{}).summons)||[]))}};}
+              summons:JSON.parse(JSON.stringify(((src.grants||{}).summons)||[])),
+              invocations:+((src.grants||{}).invocations)||0}};}
   const f=_ftDraft;
   const mx=maxUses(c,f);
   openModal(`<h2>${i>=0?"Edit":"New"} feature ${XBTN}</h2>
@@ -371,6 +375,9 @@ function editFeature(i,keepDraft){const c=cur();
     :'<div class="dim" style="margin-bottom:6px">None yet.</div>'}
    <button class="btn ghost small" type="button" onclick="ftEditSummon(-1)">＋ Add creature</button>
    <div class="spacer"></div>
+   <label>Eldritch Invocations it lets you know</label><input id="ft_inv" type="number" min="0" max="10" value="${+f.grants.invocations||0}" style="max-width:90px">
+   <div class="dim" style="margin-top:3px">Added to the Warlock table's count (e.g. 1 for Eldritch Adept).</div>
+   <div class="spacer"></div>
    <label>Description</label><textarea id="ft_desc">${esc(f.desc)}</textarea><div class="spacer"></div>
    <div class="row">
    ${i>=0?`<button class="btn danger" onclick="deleteFeature(${i})">Delete</button>`:""}
@@ -382,14 +389,18 @@ function saveFeature(i){const c=cur();
     recharge:$("#ft_recharge").value,desc:$("#ft_desc").value,
     kind:$("#ft_kind").value||undefined,slotCast:$("#ft_slot").checked||undefined,
     effects:fxCollect(),
-    grants:((_ftDraft&&_ftDraft.grants&&((_ftDraft.grants.spells||[]).length||(_ftDraft.grants.summons||[]).length))
-      ?{spells:[..._ftDraft.grants.spells],summons:JSON.parse(JSON.stringify(_ftDraft.grants.summons))}:undefined)};
+    grants:undefined};
+  const inv=Math.max(0,Math.min(10,Math.floor(+$("#ft_inv").value||0)));
+  if(_ftDraft&&_ftDraft.grants&&((_ftDraft.grants.spells||[]).length||(_ftDraft.grants.summons||[]).length||inv)){
+    f.grants={spells:[..._ftDraft.grants.spells],summons:JSON.parse(JSON.stringify(_ftDraft.grants.summons))};
+    if(inv)f.grants.invocations=inv;}
   f.id=i>=0&&c.features[i].id?c.features[i].id:uid(); /* linked attacks / healing follow the id */
   if(i>=0){const old=c.features[i]; /* keep class-feature identity so resync doesn't duplicate */
     if(old.fid){f.fid=old.fid;f.cls=old.cls;f.minLv=old.minLv;f.source=old.source;}
     if(old.fav)f.fav=true; /* a pin survives editing */
     if(old.hidden)f.hidden=true;
-    if(old.source==="feat")f.source="feat";
+    if(old.source)f.source=old.source; /* feat, race, background, invocation… (race/background used to be lost here) */
+    if(old.invRef)f.invRef=old.invRef;
     f.fxEdited=true;
     if(old.ph&&f.desc!==PH_TEXT)f.ph=undefined;else if(old.ph)f.ph=true;}
   const mx=maxUses(c,f);
@@ -447,16 +458,23 @@ function applyFeat(f,ch){const c=cur();
     if(f.choose&&f.choose.resilient){c.saveProf[ch.abl]=true;extra+=" + save proficiency";}}
   if(ch.skills&&ch.skills.length){ch.skills.forEach(k=>c.skills[k]=Math.max(c.skills[k]||0,1));
     extra=" ("+ch.skills.length+" skills)";}
-  c.features.push({name:f.name,source:"feat",desc:f.desc+(extra?"\n\nChosen:"+extra:""),
-    uses:f.uses||0,recharge:f.recharge||"long",effects,kind:f.uses?"active":"passive"});
-  touch();toast("🏅 "+esc(f.name)+" added"+esc(extra));lvDone();}
+  const nf={name:f.name,source:"feat",desc:f.desc+(extra?"\n\nChosen:"+extra:""),
+    uses:f.uses||0,recharge:f.recharge||"long",effects,kind:f.uses?"active":"passive"};
+  if(+f.inv>0)nf.grants={invocations:+f.inv}; /* Eldritch Adept: one more invocation to know */
+  c.features.push(nf);
+  touch();toast("🏅 "+esc(f.name)+" added"+esc(extra));
+  if(_featThen){const fn=_featThen;_featThen=null;fn();return;} /* picked from inside another choice (an invocation) */
+  if(nf.grants){invocationPickModal(invWlNow());return;}       /* choose it now; Done finishes this level-up choice */
+  lvDone();}
+/* a feat picked from inside another choice returns there instead of finishing the level-up step */
+let _featThen=null;
 /* ---- ASI prompt (level-up) ---- */
 /* the ASI being decided (walkthrough step or pending choice), as {cls,lv}, or null */
 function lvAsiCtx(){if(!_lvCtx)return null;
   if(_lvCtx.step)return _lvCtx.step.kind==="asi"?_lvCtx.step:null;
   const c=cur(),p=c&&(c.pending||[]).find(x=>x.id===_lvCtx.pend);return p&&p.kind==="asi"?p:null;}
 function lvAsiBack(){const a=lvAsiCtx();if(a)asiPrompt(a.cls,a.lv);}
-function asiPrompt(cls,lv){
+function asiPrompt(cls,lv){_featThen=null;
   const st=_lvCtx&&_lvCtx.step;
   openModal(`<h2>Level ${lv} ${esc(cls)} — Ability Score Improvement ${lvX()}</h2>${st?wtHead(st):""}
    <p class="dim">Choose +2 to one score / +1 to two scores, or take a feat instead.</p>
@@ -513,3 +531,121 @@ function savePlan(){const c=cur();
     else if(t==="asi")c.plan[key]={type:"asi",a1:el.querySelector(".plA1").value,a2:el.querySelector(".plA2").value};
     else c.plan[key]={type:"feat",feat:el.querySelector(".plF").value};});
   touch();closeModal();toast("🗺️ Plan saved");}
+
+/* ================== ELDRITCH INVOCATIONS ================== */
+/* How many you may know: the Warlock table (by edition) plus any feature or feat that grants some (Eldritch Adept,
+   or grants.invocations set in the feature editor). Taken ones are features with source "invocation" and an invRef.
+   Prerequisites are a hard block unless 🎲 House rules is on. wl = the Warlock level to judge by (the walkthrough
+   passes the level being reached, so a level 5 pick isn't offered at level 3). */
+function invFeatures(c){return (c.features||[]).filter(f=>f.source==="invocation");}
+function invGranted(c){return (c.features||[]).reduce((n,f)=>n+(+((f.grants||{}).invocations)||0),0);}
+function invKnownMax(c,wl){wl=wl===undefined?classLv(c,"Warlock"):wl;
+  const t=INVOCATIONS_KNOWN[c.edition==="2024"?"2024":"2014"];
+  return (wl>0?t[Math.min(20,wl)-1]:0)+invGranted(c);}
+function invOpen(c,wl){return Math.max(0,invKnownMax(c,wl)-invFeatures(c).length);}
+function hasPact(c,p,without){const n=("pact of the "+p).toLowerCase();
+  return (c.features||[]).some(f=>f!==without&&(f.source==="pactboon"||f.source==="invocation")&&String(f.name).toLowerCase()===n);}
+function hasInvocation(c,name,without){return invFeatures(c).some(f=>f!==without&&String(f.name).replace(/\s*\(.*\)$/,"").toLowerCase()===name.toLowerCase());}
+const INV_SPELL_LABEL={hex:"the Hex spell or a Warlock curse feature",cantrip:"a Warlock cantrip that deals damage",cantripAtk:"a Warlock attack cantrip that deals damage"};
+/* why this invocation can't be taken now ("" = it can) */
+function invProblem(c,x,o){o=o||{};const wl=o.wl===undefined?classLv(c,"Warlock"):o.wl;
+  const spells=(c.spellcasting.spells||[]).map(s=>String(s.name).toLowerCase());
+  if(!x.rep&&hasInvocation(c,x.name,o.without))return "already known";
+  if((x.lv||x.pact||x.inv||x.spell)&&!wl)return "needs Warlock levels";
+  if(x.lv&&wl<x.lv)return "Warlock level "+x.lv;
+  if(x.pact&&!hasPact(c,x.pact,o.without))return "Pact of the "+x.pact;
+  if(x.inv&&!hasInvocation(c,x.inv,o.without))return x.inv;
+  if(x.spell==="hex"){if(!spells.includes("hex")&&!(c.features||[]).some(f=>f.cls==="Warlock"&&/curse/i.test(f.name)))return INV_SPELL_LABEL.hex;}
+  else if(x.spell==="cantrip"||x.spell==="cantripAtk"){if(!(c.spellcasting.spells||[]).some(s=>+s.level===0))return INV_SPELL_LABEL[x.spell];}
+  else if(x.spell&&!spells.includes(x.spell.toLowerCase()))return x.spell;
+  return "";}
+function invPrereqText(x){return [x.lv?"Warlock "+x.lv:"",x.pact?"Pact of the "+x.pact:"",x.inv||"",x.spell?(INV_SPELL_LABEL[x.spell]||x.spell):""].filter(Boolean).join(" · ");}
+let _invQ="",_invBook="mine",_invOther=false,_invSwap=null,_invWl;
+/* the Warlock level to judge by: the level being reached in a walkthrough, else the sheet's */
+function invWlNow(){const st=_lvCtx&&_lvCtx.step;return st&&st.at?st.at.Warlock||0:classLv(cur(),"Warlock");}
+function invocationPickModal(wl){const c=cur();_invQ="";_invBook="mine";_invOther=false;_invSwap=null;_invWl=wl===undefined?invWlNow():wl;_featThen=null;
+  const st=_lvCtx&&_lvCtx.step;
+  openModal(`<h2>🔮 Eldritch Invocations ${lvX()}</h2>${st?wtHead(st):""}
+   <div id="invHead"></div>
+   <div class="searchwrap"><input placeholder="🔍 Search invocations…" oninput="_invQ=this.value;renderInvPick()">
+   <div class="row" style="margin-top:6px;align-items:center">${bookSelectHtml(INVOCATIONS.map(x=>bookRef(x.book,x.srd)),"mine","_invBook=this.value;renderInvPick()")}
+    <label style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:13px;flex:none;margin:0"><input type="checkbox" onchange="_invOther=this.checked;renderInvPick()"> Other edition</label></div></div>
+   <div id="invList"></div>
+   <button class="btn" style="width:100%;margin-top:8px" onclick="lvDone()">Done</button>
+   ${lvSkipHtml()}`);
+  renderInvPick();}
+function renderInvPick(){const c=cur();if(!$("#invList"))return;
+  const wl=_invWl,open=invOpen(c,wl),known=invFeatures(c),swap=known.find(f=>f.id===_invSwap)||null;
+  $("#invHead").innerHTML=`<p style="margin:0 0 6px">You know <b>${known.length}</b> of <b>${invKnownMax(c,wl)}</b>${open?` — choose <b>${open}</b> more`:""}.</p>
+   <p class="dim" style="margin:0 0 6px">The rules let you replace one invocation each time you gain a Warlock level. Prerequisites are enforced${c.houseRules?" — 🎲 house rules lift them":" unless 🎲 House rules is on (✏️ Edit character)"}.</p>
+   ${c.edition!=="2024"&&classLv(c,"Warlock")>=3?`<div class="skrow"><div class="nm" style="font-size:14px">Pact Boon: <b>${esc(((c.features||[]).find(f=>f.source==="pactboon")||{}).name||"none yet")}</b></div>
+     <button class="btn ghost small" style="flex:none" onclick="pactBoonModal(true)">${needsPactBoon(c)?"Choose":"Change"}</button></div>`:""}
+   ${swap?`<p class="warn" style="margin:0 0 6px">Replacing <b>${esc(swap.name)}</b>: pick its replacement. <a href="#" onclick="event.preventDefault();_invSwap=null;renderInvPick()">Cancel</a></p>`:""}
+   ${known.length?`<div class="dim" style="font-weight:700;margin:8px 0 2px">KNOWN</div>${known.map(f=>`<div class="skrow"><div class="nm" style="font-size:14px">${esc(f.name)} ${bookTagHtml(featureBook(c,f))}</div>
+     <button class="btn ghost small" style="flex:none" onclick="_invSwap='${jstr(f.id)}';renderInvPick()">Replace</button></div>`).join("")}`:""}`;
+  const q=_invQ.toLowerCase(),ed=c.edition==="2024"?"2024":"2014";
+  const list=INVOCATIONS.filter(x=>(_invOther||x.ed===ed)&&bookPass(bookRef(x.book,x.srd),_invBook)&&(!q||x.name.toLowerCase().includes(q)));
+  const can=open>0||!!swap||c.houseRules;
+  $("#invList").innerHTML=`<div class="dim" style="font-weight:700;margin:10px 0 2px">AVAILABLE</div>`+(list.map(x=>{
+    const why=invProblem(c,x,{wl,without:swap}),ok=!why||(c.houseRules&&why!=="already known");
+    return `<div class="skrow" style="${ok?"":"opacity:.55"}"><div class="nm" style="font-size:14px">${esc(x.name)} ${bookTagHtml(bookRef(x.book,x.srd))}${x.ed!==ed?` <span class="tag">${x.ed}</span>`:""}${refLinkHtml(invRefUrl(x))}
+      ${invPrereqText(x)?`<div class="dim" style="font-size:12px">${why&&why!=="already known"?"⛔ ":""}Needs ${esc(invPrereqText(x))}${why&&ok?" (house rules)":""}</div>`:""}
+      ${x.desc?`<div class="dim" style="font-size:12px">${esc(x.desc.length>160?x.desc.slice(0,157)+"…":x.desc)}</div>`:""}</div>
+      ${why==="already known"?'<span class="tag" style="color:var(--green);border-color:var(--green)">✓ Known</span>'
+       :`<button class="btn small" style="flex:none" ${ok&&can?"":"disabled"} onclick="learnInvocation('${jstr(invRefOf(x))}')">${swap?"Swap in":"Learn"}</button>`}</div>`;}).join("")||'<div class="empty">No invocations match.</div>');}
+/* learn one (or swap one in); cantrip = the cantrip a "choose a cantrip" invocation applies to */
+function learnInvocation(ref,cantrip){const c=cur();const x=invByRef(ref);if(!x)return;
+  const swap=invFeatures(c).find(f=>f.id===_invSwap)||null;
+  if(swap){const dep=invDependent(c,swap);if(dep){toast("⛔ "+esc(dep.name)+" needs "+esc(swap.name)+" — replace that one first");return;}}
+  const why=invProblem(c,x,{wl:_invWl,without:swap});
+  if(why&&!(c.houseRules&&why!=="already known")){toast("⛔ "+esc(x.name)+" needs "+esc(why));return;}
+  if(!swap&&invOpen(c,_invWl)<=0&&!c.houseRules){toast("You know all the invocations you can — tap Replace on one first");return;}
+  const auto=INVOCATION_FX[x.name]||{};
+  if(auto.fx&&auto.cantrip&&x.spell!=="Eldritch Blast"&&!cantrip){
+    const cs=(c.spellcasting.spells||[]).filter(s=>+s.level===0);
+    if(cs.length>1){openModal(`<h2>${esc(x.name)} — which cantrip? ${lvX()}</h2>
+      <div class="cond-grid">${cs.map(s=>`<button class="pill" onclick="learnInvocation('${jstr(ref)}','${jstr(s.name)}')">${esc(s.name)}</button>`).join("")}</div>
+      <button class="btn ghost" style="width:100%;margin-top:8px" onclick="invocationPickModal(_invWl)">← Back</button>`);return;}
+    cantrip=cs[0]?cs[0].name:"Eldritch Blast";}
+  const target=auto.cantrip?(x.spell==="Eldritch Blast"?"Eldritch Blast":cantrip):null;
+  if(swap)removeInvocation(c,swap);
+  const f={id:uid(),name:x.name+(x.rep&&target?" ("+target+")":""),source:"invocation",invRef:ref,kind:"passive",uses:0,recharge:"long",
+    desc:x.desc||"",effects:(auto.fx||[]).map(e=>({...e,...(target?{on:{k:"spell",name:target}}:{})}))};
+  if((x.spells||[]).length)f.grants={spells:[...x.spells]};
+  (auto.skills||[]).forEach(k=>c.skills[k]=Math.max(c.skills[k]||0,1));
+  c.features.push(f);
+  if(f.grants)grantSpells(c.features.length-1); /* the spells it lets you cast go to the Spells tab */
+  touch();toast("🔮 "+esc(f.name)+(swap?" replaces "+esc(swap.name):" learned")+(f.effects.length?" — bonus applied":""));
+  _invSwap=null;
+  const wl=_invWl;
+  if(x.originFeat){featPicker();_featThen=()=>invocationPickModal(wl);return;} /* 2024 Lessons of the First Ones: a feat, then back here */
+  invocationPickModal(wl);}
+/* a known invocation that needs f (as its pact or its prerequisite invocation), or null */
+function invDependent(c,f){const base=String(f.name).replace(/\s*\(.*\)$/,"").toLowerCase();
+  if(c.houseRules)return null;
+  return invFeatures(c).find(g=>{if(g===f)return false;const x=invByRef(g.invRef);if(!x)return false;
+    return (x.inv&&x.inv.toLowerCase()===base)||(x.pact&&("pact of the "+x.pact).toLowerCase()===base);})||null;}
+function removeInvocation(c,f){const sp=c.spellcasting.spells.filter(x=>x.fromFeat===f.id);
+  c.spellcasting.spells=c.spellcasting.spells.filter(x=>!sp.includes(x));
+  c.features=c.features.filter(x=>x!==f);}
+/* ---- 2014 Pact Boon (Warlock 3) ---- */
+let _boonBack=false; /* opened from the invocation picker: choosing returns there */
+function pactBoonModal(fromInv){const c=cur();_boonBack=!!fromInv;const st=!_boonBack&&_lvCtx&&_lvCtx.step;
+  const have=(c.features||[]).find(f=>f.source==="pactboon");
+  openModal(`<h2>Pact Boon ${lvX()}</h2>${st?wtHead(st):""}
+   <p class="dim">Your patron's gift at Warlock level 3. Several invocations need a particular pact.</p>
+   ${PACT_BOONS.filter(x=>bookOn(bookRef(x.book,x.srd))||have&&have.invRef===invRefOf(x)).map(x=>`<div class="skrow"><div class="nm" style="font-size:15px">${esc(x.name)} ${bookTagHtml(bookRef(x.book,x.srd))}${refLinkHtml(invRefUrl(x))}
+     ${x.desc?`<div class="dim" style="font-size:12px">${esc(x.desc.length>160?x.desc.slice(0,157)+"…":x.desc)}</div>`:""}</div>
+     ${have&&have.invRef===invRefOf(x)?'<span class="tag" style="color:var(--green);border-color:var(--green)">✓ Yours</span>':`<button class="btn small" style="flex:none" onclick="pickPactBoon('${jstr(invRefOf(x))}')">Choose</button>`}</div>`).join("")}
+   ${_boonBack?`<button class="btn ghost" style="width:100%;margin-top:8px" onclick="invocationPickModal(_invWl)">← Back to invocations</button>`:lvSkipHtml()}`);}
+function pickPactBoon(ref){const c=cur();const x=invByRef(ref);if(!x)return;
+  const old=(c.features||[]).find(f=>f.source==="pactboon");
+  if(old){const dep=invDependent(c,old);if(dep){toast("⛔ "+esc(dep.name)+" needs "+esc(old.name)+" — replace that invocation first");return;}
+    if(!confirm("Replace "+old.name+" with "+x.name+"?"))return;removeInvocation(c,old);}
+  const f={id:uid(),name:x.name,source:"pactboon",invRef:ref,kind:"passive",uses:0,recharge:"long",desc:x.desc||"",effects:[]};
+  if((x.spells||[]).length)f.grants={spells:[...x.spells]};
+  c.features.push(f);if(f.grants)grantSpells(c.features.length-1);
+  touch();toast("🔮 "+esc(x.name));
+  if(_boonBack){_boonBack=false;invocationPickModal(_invWl);return;}
+  lvDone();}
+function needsPactBoon(c){return c.edition!=="2024"&&classLv(c,"Warlock")>=3&&!(c.features||[]).some(f=>f.source==="pactboon");}

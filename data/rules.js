@@ -108,6 +108,8 @@ const STD_ARRAY=[15,14,13,12,10,8];
 /* ASI levels per class (defaults [4,8,12,16,19]) */
 const ASI_LEVELS={Fighter:[4,6,8,12,14,16,19],Rogue:[4,8,10,12,16,19]};
 const ASI_DEFAULT=[4,8,12,16,19];
+/* Eldritch Invocations a Warlock knows, by Warlock level (index 0 = level 1) */
+const INVOCATIONS_KNOWN={"2014":[0,2,2,2,3,3,4,4,5,5,5,6,6,6,7,7,7,8,8,8],"2024":[1,3,3,3,5,5,6,6,7,7,7,8,8,8,9,9,9,10,10,10]};
 /* Spells known / cantrips known (2014 tables; used as suggestion for 2024) — index = class level */
 const SPELLS_KNOWN={
  Bard:[0,4,5,6,7,8,9,10,11,12,14,15,15,16,18,19,19,20,22,22,22],

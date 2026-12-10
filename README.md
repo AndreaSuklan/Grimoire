@@ -56,6 +56,16 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v46 — Eldritch Invocations
+
+- **🔮 Eldritch Invocations** (Features tab, and asked at every Warlock level in the walkthrough): a pick list of all 89 invocations from every book, each with its book and 📖 link. It shows your edition's by default; tick "Other edition" for the rest. The count follows the Warlock table of your edition (2014: 2 at level 2 up to 8; 2024: 1 at level 1 up to 10).
+- **Prerequisites are enforced** (Warlock level, pact, a spell such as Eldritch Blast, another invocation). 🎲 House rules lifts them. Replace one with another (its granted spells go with it); one that another invocation needs can't be replaced.
+- **Automated:** Agonizing Blast adds your Charisma modifier to Eldritch Blast damage (2024: to the cantrip you choose; take it again for another cantrip), shown as its own line in the damage breakdown. Invocations that let you cast a spell (Armor of Shadows, Mask of Many Faces…) put it on the Spells tab. Beguiling Influence adds its skill proficiencies.
+- **Pact Boon** (2014, Warlock level 3): Chain, Blade, Tome or Talisman, asked in the walkthrough and changeable from the invocation list. Pact of the Chain adds Find Familiar.
+- **Eldritch Adept** feat (2014) and any feature can add invocations to the count: set "Eldritch Invocations it lets you know" in the feature editor.
+- Unchosen invocations and a missing Pact Boon show in ⏳ Pending choices.
+- Fixed: editing a race or background trait no longer loses where it came from.
+
 ### New in v45 — level up one level at a time
 
 - **Level-by-level walkthrough.** After creating a character, or raising levels in ✏️ Edit character, every new level is shown in order (class by class): what's new (features with their book and 📖 link, a higher proficiency bonus), then that level's choices one at a time: your subclass when it's due, hit points, Ability Score Improvement or feat, and new spells (only spell levels you can cast at that class level).

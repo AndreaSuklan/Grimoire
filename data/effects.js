@@ -67,3 +67,8 @@ const BUFFS=[
  {name:"Divine Favor",ic:"🌟",conc:true,conc24:false,fx:[{t:"dmg.all",v:"1d4",dType:"radiant"}],note:"+1d4 radiant on weapon hits"},
  {name:"Magic Weapon",ic:"🪄",conc:true,conc24:false,fx:[{t:"atk.all",v:1,on:{k:"ask",what:"weapon"}},{t:"dmg.all",v:1,on:{k:"ask",what:"weapon"}}],note:"+1 to attack and damage with the chosen weapon (a higher slot gives more: make a custom buff)"},
  {name:"Elemental Weapon",ic:"🔥",conc:true,fx:[{t:"atk.all",v:1,on:{k:"ask",what:"weapon"}},{t:"dmg.all",v:"1d4",on:{k:"ask",what:"weapon"}}],note:"+1 to hit and +1d4 damage of the chosen element with the chosen weapon (concentration)"}];
+/* Invocations the effects engine can apply for you (by name, both editions). fx on a cantrip: 2014 Eldritch Blast,
+   2024 the cantrip you choose. skills: proficiencies gained. Spells an invocation lets you cast come from its data. */
+const INVOCATION_FX={
+ "Agonizing Blast":{fx:[{t:"dmg.spell",v:"cha"}],cantrip:true},
+ "Beguiling Influence":{skills:["deception","persuasion"]}};
