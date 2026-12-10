@@ -295,19 +295,19 @@ const SUBCLASS_CATALOG={
   Wizard:["Abjurer","Diviner","Evoker","Illusionist"]}};
 /* Known auto-calculated uses (formulas use: prof, level, str…cha modifiers) */
 const KNOWN_USES={
- "Rage":{uses:"level>=17?6:level>=12?5:level>=6?4:level>=3?3:2",recharge:"long"},
+ "Rage":{uses:"barbarian>=17?6:barbarian>=12?5:barbarian>=6?4:barbarian>=3?3:2",recharge:"long"},
  "Bardic Inspiration":{uses:"max(1,cha)",recharge:"long"},
  "Channel Divinity":{uses:"level>=18?3:level>=6?2:1",recharge:"short"},
  "Wild Shape":{uses:"2",recharge:"short"},
  "Second Wind":{uses:"1",recharge:"short"},
- "Action Surge":{uses:"level>=17?2:1",recharge:"short"},
- "Indomitable":{uses:"level>=17?3:level>=13?2:1",recharge:"long"},
+ "Action Surge":{uses:"fighter>=17?2:1",recharge:"short"},
+ "Indomitable":{uses:"fighter>=17?3:fighter>=13?2:1",recharge:"long"},
  "Divine Sense":{uses:"1+cha",recharge:"long"},
- "Lay on Hands":{uses:"level*5",recharge:"long"},
+ "Lay on Hands":{uses:"paladin*5",recharge:"long"},
  "Arcane Recovery":{uses:"1",recharge:"long"},
  "Natural Recovery":{uses:"1",recharge:"long"},
  "Stroke of Luck":{uses:"1",recharge:"short"},
- "Portent":{uses:"level>=14?3:2",recharge:"long"},
+ "Portent":{uses:"wizard>=14?3:2",recharge:"long"},
  "Magic Awareness":{uses:"prof",recharge:"long"}};
 const CLASS_SKILL_CHOICES={
  Barbarian:{n:2,from:["animal","athletics","intimidation","nature","perception","survival"]},
@@ -331,10 +331,11 @@ const GEAR=[["Abacus","2 gp",2],["Acid (vial)","25 gp",1],["Alchemist's fire (fl
 /* ================== EFFECTS / FEATS / LEVEL-UP DATA ================== */
 const EFFECT_GROUPS=[
  ["Ability score",ABILITIES.map(a=>["abl."+a,ABL_NAMES[a]+" score"])],
+ ["Ability score: set or raise the maximum",[...ABILITIES.map(a=>["ablset."+a,ABL_NAMES[a]+" becomes (if higher)"]),...ABILITIES.map(a=>["ablmax."+a,ABL_NAMES[a]+" maximum +"])]],
  ["Saving throws",[["save.all","All saving throws"],...ABILITIES.map(a=>["save."+a,ABL_NAMES[a]+" save"])]],
  ["Ability checks",[["check.all","All ability checks"],...ABILITIES.map(a=>["check."+a,ABL_NAMES[a]+" checks"])]],
  ["Skills",[["skill.all","All skill checks"],...SKILLS.map(s=>["skill."+s[0],s[1]])]],
- ["Combat",[["ac","Armor Class"],["init","Initiative"],["speed","Speed"],["hpmax","Max HP"],["passive","Passive senses"],
+ ["Combat",[["ac","Armor Class"],["init","Initiative"],["speed","Speed"],["speedmul","Speed multiplier (×)"],["hpmax","Max HP"],["passive","Passive senses"],
   ["atk.all","All weapon attack rolls"],["atk.melee","Melee attack rolls"],["atk.ranged","Ranged attack rolls"],
   ["dmg.all","All weapon damage"],["dmg.melee","Melee damage"],["dmg.ranged","Ranged damage"],
   ["dmg.any","Any attack damage (weapons, spells, abilities that hit)"]]],
@@ -401,11 +402,12 @@ const KNOWN_EFFECTS=[
  {re:/^(fighting style[:( ].*)?defense/i,e:[{t:"ac",v:1,when:"armored"}]},
  {re:/jack of all trades/i,e:[]},
  {re:/^alert$/i,e:[{t:"init",v:5}]},
- {re:/^tough$/i,e:[{t:"hpmax",v:"2*level"}]}];
+ {re:/^tough$/i,e:[{t:"hpmax",v:"2*level"}]},
+ {re:/^primal champion$/i,e:[{t:"abl.str",v:4},{t:"abl.con",v:4},{t:"ablmax.str",v:4},{t:"ablmax.con",v:4}]}];
 /* Class+edition specific uses (overrides KNOWN_USES). recharge "short1" = regain 1 use on a short rest */
 const CLASS_USES={
- "Paladin|Channel Divinity":{"2014":{uses:1,recharge:"short"},"2024":{uses:"level>=11?3:2",recharge:"short1"}},
- "Cleric|Channel Divinity":{"2014":{uses:"level>=18?3:level>=6?2:1",recharge:"short"},"2024":{uses:"level>=18?4:level>=6?3:2",recharge:"short1"}}};
+ "Paladin|Channel Divinity":{"2014":{uses:1,recharge:"short"},"2024":{uses:"paladin>=11?3:2",recharge:"short1"}},
+ "Cleric|Channel Divinity":{"2014":{uses:"cleric>=18?3:cleric>=6?2:1",recharge:"short"},"2024":{uses:"cleric>=18?4:cleric>=6?3:2",recharge:"short1"}}};
 /* Features guaranteed even if the SRD library misses them */
 const EXTRA_CLASS_FEATURES={
  Paladin:[{name:"Channel Divinity",levels:[3],slotCast:false,
@@ -872,9 +874,9 @@ const BUFFS=[
  {name:"Shield (spell)",ic:"🛡️",fx:[{t:"ac",v:5}],note:"+5 AC until the start of your next turn"},
  {name:"Shield of Faith",ic:"✝️",conc:true,fx:[{t:"ac",v:2}],note:"+2 AC (concentration)"},
  {name:"Bless",ic:"✨",conc:true,d20:{on:["attack","save"],dice:"1d4"},note:"+1d4 to attacks & saves (concentration)"},
- {name:"Bane",ic:"😖",d20:{on:["attack","save"],dice:"-1d4"},note:"−1d4 to attacks & saves"},
+ {name:"Bane",ic:"😖",conc:true,d20:{on:["attack","save"],dice:"-1d4"},note:"−1d4 to attacks & saves (concentration)"},
  {name:"Guidance",ic:"🧭",conc:true,d20:{on:["check"],dice:"1d4"},note:"+1d4 to ability checks (concentration)"},
- {name:"Haste",ic:"💨",conc:true,fx:[{t:"ac",v:2},{t:"speed",v:30}],note:"+2 AC, extra speed, one extra limited action (concentration)"},
+ {name:"Haste",ic:"💨",conc:true,fx:[{t:"ac",v:2},{t:"speedmul",v:2}],note:"+2 AC, speed doubled, advantage on Dexterity saves, one extra limited action (concentration)"},
  {name:"Enlarge",ic:"🦣",conc:true,fx:[{t:"dmg.all",v:"1d4"}],note:"+1d4 weapon damage, advantage on Str checks & saves (concentration)"},
  {name:"Reduce",ic:"🐭",conc:true,fx:[{t:"dmg.all",v:"-1d4"}],note:"−1d4 weapon damage, disadvantage on Str checks & saves (concentration)"},
  {name:"Hex",ic:"🕯️",conc:true,fx:[{t:"dmg.any",v:"1d6",dType:"necrotic"}],note:"+1d6 necrotic on your attack hits against the cursed target (concentration)"},
@@ -1238,6 +1240,7 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   /* Items need a stable id: attacks used to link by name, so the first rename or re-save
      orphaned the link. Backfill the id and re-point any attack that used the old key. */
   inv.items.forEach(it=>{
+    if(typeof it.desc==="string"&&it.desc.includes("(Sets CON to 19"))it.desc=it.desc.split("\n(Sets CON to 19 — adjust manually if needed.)").join(""); /* pre-v37 note, appended on every load */
     if(!it.id){const oldKey=it.name;it.id=uid();
       c.attacks.forEach(a=>{if(a.itemId===oldKey)a.itemId=it.id;});}
     enrichItem(it,false);
@@ -1343,7 +1346,9 @@ function saveMod(c,ab){return amod(c,ab)+(c.saveProf[ab]?profBonus(c):0)+bonusFo
 function touch(){const c=cur();if(c)c.updated=Date.now();save();}
 
 /* ================== EFFECTS ENGINE ================== */
-function evalFormula(c,v,raw){ /* number | formula with prof, level, str…cha (modifiers) */
+/* lvCls: the class a class feature belongs to — then `level` means that class's level (Rage, Lay on Hands…),
+   otherwise the character level (feats, races, custom entries). */
+function evalFormula(c,v,raw,lvCls){ /* number | formula with prof, level, str…cha (modifiers) */
   if(v==null||v==="")return 0;
   if(typeof v==="number")return Number.isFinite(v)?Math.floor(v):0;
   const gm=raw?(a=>mod(c.abilities[a])):(a=>amod(c,a));
@@ -1352,6 +1357,7 @@ function evalFormula(c,v,raw){ /* number | formula with prof, level, str…cha (
   /* class levels by name (barbarian, fighter…): 0 for classes you don't have, so multiclass formulas stay right */
   CLASSES.forEach(k=>{if(k!=="Other")vars[k.toLowerCase()]=0;});
   (c.classes||[]).forEach(k=>{const n=String(k.name||"").toLowerCase();if(CLASSES.some(x=>x.toLowerCase()===n))vars[n]+=(+k.level||0);});
+  if(lvCls){const k=(c.classes||[]).find(x=>x.name===lvCls);if(k)vars.level=vars.lv=+k.level||0;}
   const r=calcFormula(String(v),vars);
   return Number.isFinite(r)?Math.floor(r):0;}
 /* A tiny arithmetic parser for formulas typed by players or carried by imported files. It knows numbers, the
@@ -1402,9 +1408,9 @@ function activeEffects(c){
     let on=e.on;
     if(on&&on.k==="self"){if(!owner)return;on={k:"item",id:owner,self:true};}
     else if(on&&on.k==="ask"){const tg=buff&&(c.buffTargets||{})[buff];if(!tg)return;on={...tg};}
-    const o={src,t:e.t,v:e.v};if(e.ab)o.ab=e.ab;if(e.dt)o.dt=e.dt;if(e.dType)o.dType=e.dType;if(on)o.on=on;if(extra)Object.assign(o,extra);
+    const o={src,t:e.t,v:e.v,origin:owner?"item":buff?"buff":"feature"};if(e.ab)o.ab=e.ab;if(e.from)o.from=e.from;if(e.dt)o.dt=e.dt;if(e.dType)o.dType=e.dType;if(on)o.on=on;if(extra)Object.assign(o,extra);
     out.push(o);};
-  (c.features||[]).forEach(f=>(f.effects||[]).forEach(e=>add(f.name,e)));
+  (c.features||[]).forEach(f=>(f.effects||[]).forEach(e=>add(f.name,e,f.cls?{cls:f.cls}:null)));
   ((c.inventory||{}).items||[]).forEach(it=>{if(itemActive(it))(it.effects||[]).forEach(e=>add(it.name,e,null,it.id));});
   (c.activeBuffs||[]).forEach(bn=>{const b=allBuffs(c).find(x=>x.name===bn);
     if(b)(b.fx||[]).forEach(e=>add((b.ic||"🔆")+" "+b.name,e,{buff:b.name,ic:b.ic||"🔆"},null,b.name));});
@@ -1423,7 +1429,7 @@ function ruleEffects(c){
   if(ex&&c.edition==="2024"){
     const src="😵 Exhaustion "+ex;
     out.push({src,t:"check.all",v:-2*ex},{src,t:"save.all",v:-2*ex},{src,t:"atk.all",v:-2*ex},
-             {src,t:"spell.atk",v:-2*ex},{src,t:"init",v:-2*ex},{src,t:"speed",v:-5*ex});}
+             {src,t:"spell.atk",v:-2*ex},{src,t:"speed",v:-5*ex});} /* initiative is a Dex check: check.all covers it */
   if(_ruleDepth)return out; /* the rules below read derived stats — one level deep is enough */
   _ruleDepth++;
   try{
@@ -1628,6 +1634,9 @@ function concentrationBlocked(name){ /* ask BEFORE spending the slot/use — can
 function setConcentration(name){const c=cur();
   if(c.concentration&&c.concentration!==name&&buffOn(c,c.concentration))
     c.activeBuffs=c.activeBuffs.filter(x=>x!==c.concentration);
+  if(c.concentration&&c.concentration!==name){let n=0; /* the old concentration's creatures leave with it */
+    (c.companions||[]).forEach(p=>{if(p.conc&&compActive(p)&&p.name!==name){p.active=false;n++;}});
+    if(n)toast("🧠 "+n+" concentration summon"+(n>1?"s":"")+" dismissed");}
   c.concentration=name;touch();return true;}
 function endConcentration(reason){ /* silent version — RAW end, not a player choice */
   const c=cur();if(!c||!c.concentration)return;
@@ -1675,27 +1684,50 @@ const fxSrc=(c,e)=>e.src+(e.on&&!e.on.self?" → "+scopeLabel(c,e.on):"");
 function bonusDetail(c,target,ctx){
   const raw=target.startsWith("abl.");
   return effectsFor(c,target,ctx).filter(e=>!isDiceVal(e.v))
-   .map(e=>({src:fxSrc(c,e),v:evalFormula(c,e.v,raw),buff:e.buff,ic:e.ic,dt:e.dt,on:e.on})).filter(b=>b.v);}
+   .map(e=>({src:fxSrc(c,e),v:evalFormula(c,e.v,raw,e.cls),buff:e.buff,ic:e.ic,dt:e.dt,on:e.on,origin:e.origin})).filter(b=>b.v);}
 /* dice bonuses for a damage target: {label, dice ("+1d6" / "-1d4"), t (type or ""), ic (buffs only)} */
 function diceDetail(c,target,ctx){
   return effectsFor(c,target,ctx).filter(e=>isDiceVal(e.v)).map(e=>{const d=String(e.v).replace(/\s+/g,"");
     return {label:fxSrc(c,e),dice:/^[+-]/.test(d)?d:"+"+d,t:e.dType||"",ic:e.buff?e.ic:undefined,buff:e.buff};});}
 function bonusFor(c,target,ctx){return bonusDetail(c,target,ctx).reduce((s,b)=>s+b.v,0);}
-function abl(c,a){return c.abilities[a]+bonusFor(c,"abl."+a);}
+/* Ability score. Increases from features, feats and races stop at 20 (RAW), unless an effect raises the
+   maximum (Primal Champion) or the character uses 🎲 house rules (30). A base already typed above the cap stays.
+   Items and buffs add on top; "becomes" effects (Amulet of Health: 19) set a floor. Never above 30. */
+function ablBreakdown(c,a){
+  const base=+c.abilities[a]||10,rows=[["Base score",base]];
+  const det=bonusDetail(c,"abl."+a);
+  const featAdd=det.filter(b=>b.origin!=="item"&&b.origin!=="buff"),otherAdd=det.filter(b=>b.origin==="item"||b.origin==="buff");
+  const cap=(c.houseRules?30:20)+bonusFor(c,"ablmax."+a);
+  let v=base;featAdd.forEach(b=>{rows.push([esc(b.src),b.v]);v+=b.v;});
+  const capped=base>cap?base:Math.min(v,cap);
+  if(capped<v)rows.push(["Maximum "+cap+(c.houseRules?"":" (rules)"),capped-v]);
+  v=capped;otherAdd.forEach(b=>{rows.push([esc(b.src),b.v]);v+=b.v;});
+  if(v>30){rows.push(["Maximum 30",30-v]);v=30;}
+  const sets=bonusDetail(c,"ablset."+a).filter(b=>b.v>v);
+  if(sets.length){const top=sets.reduce((m,b)=>b.v>m.v?b:m);rows.push([esc(top.src)+" (becomes "+top.v+")",top.v-v]);v=top.v;}
+  return {rows,total:Math.max(1,v)};}
+function abl(c,a){return ablBreakdown(c,a).total;}
+/* the most an ASI or feat can raise a base score to */
+function ablCap(c,a){return (c.houseRules?30:20)+bonusFor(c,"ablmax."+a);}
 function amod(c,a){return mod(abl(c,a));}
 function maxHP(c){return Math.max(1,hpBase(c)+bonusFor(c,"hpmax"));}
-function initMod(c){return amod(c,"dex")+(+c.initMisc||0)+bonusFor(c,"init");}
-function speedVal(c){return Math.max(0,(+c.speed||0)+bonusFor(c,"speed"));}
+/* Initiative is a Dexterity check (both editions): Dex-check bonuses and Jack of All Trades count. */
+function initMod(c){return ablCheckMod(c,"dex")+(c.jack?Math.floor(profBonus(c)/2):0)+(+c.initMisc||0)+bonusFor(c,"init");}
+function speedMul(c){return effectsFor(c,"speedmul").reduce((m,e)=>{const v=+e.v;return v>0&&v<=4?m*v:m;},1);}
+function speedVal(c){return Math.max(0,Math.floor(((+c.speed||0)+bonusFor(c,"speed"))*speedMul(c)));}
 function spellDC(c){return 8+profBonus(c)+amod(c,c.spellcasting.ability)+bonusFor(c,"spell.dc");}
 function spellAtkMod(c){return profBonus(c)+amod(c,c.spellcasting.ability)+bonusFor(c,"spell.atk");}
 /* ---- AC ---- */
 function equippedArmor(c){return (c.inventory.items||[]).find(it=>it.equipped&&it.cat==="Armor");}
 function equippedShield(c){return (c.inventory.items||[]).find(it=>it.equipped&&it.cat==="Shield");}
+/* Barbarian (CON) allows a shield; Monk (WIS) needs no armor and no shield. With both, the better valid one. */
 function unarmoredBonus(c){
-  const f=(c.features||[]).find(x=>/unarmored defense/i.test(x.name||""));if(!f)return null;
-  if(/constitution/i.test(f.desc||"")||c.classes.some(k=>k.name==="Barbarian"))return ["Unarmored Defense (CON)",amod(c,"con")];
-  if(/wisdom/i.test(f.desc||"")||c.classes.some(k=>k.name==="Monk"))return ["Unarmored Defense (WIS)",amod(c,"wis")];
-  return null;}
+  const fs=(c.features||[]).filter(x=>/unarmored defense/i.test(x.name||""));if(!fs.length)return null;
+  const opts=[];
+  fs.forEach(f=>{const d=f.desc||"",cls=f.cls||"";
+    if(cls==="Barbarian"||/constitution/i.test(d)||(!cls&&c.classes.some(k=>k.name==="Barbarian")))opts.push(["Unarmored Defense (CON)",amod(c,"con")]);
+    else if(cls==="Monk"||/wisdom/i.test(d)||(!cls&&c.classes.some(k=>k.name==="Monk"))){if(!equippedShield(c))opts.push(["Unarmored Defense (WIS)",amod(c,"wis")]);}});
+  return opts.length?opts.reduce((m,o)=>o[1]>m[1]?o:m):null;}
 function acBreakdown(c){
   const rows=[];
   if(c.acMode==="auto"){
@@ -1746,7 +1778,10 @@ function enrichItem(it,force){
     const rm=/(?:of|to) (\w+) resistance|resistance to (\w+)/i.exec(nm);
     if(rm){const ty=(rm[1]||rm[2]||"").toLowerCase();if(DMG_TYPES.includes(ty))it.effects=[{t:"resist."+ty,v:1}];}
     if(/rod of the pact keeper|wand of the war mage/i.test(nm)&&it.magic)it.effects=[{t:"spell.atk",v:it.magic},...(/pact keeper/i.test(nm)?[{t:"spell.dc",v:it.magic}]:[])];
-    if(/amulet of health/i.test(nm))it.desc=(it.desc||"")+"\n(Sets CON to 19 — adjust manually if needed.)";
+    const setTo=[[/amulet of health/i,"con",19],[/gauntlets of ogre power/i,"str",19],[/headband of intellect/i,"int",19],
+      [/belt of hill giant strength/i,"str",21],[/belt of (stone|frost) giant strength/i,"str",23],[/belt of fire giant strength/i,"str",25],
+      [/belt of cloud giant strength/i,"str",27],[/belt of storm giant strength/i,"str",29]].find(([re])=>re.test(nm));
+    if(setTo)it.effects=[{t:"ablset."+setTo[1],v:setTo[2]}];
     if(/bracers of defense/i.test(nm))it.effects=[{t:"ac",v:2,when:"unarmored"}];}
   return it;}
 /* ---- feature kind / slot-cast detection ---- */
@@ -1772,8 +1807,8 @@ function explainModal(title,rows,total,extra){
   openModal(`<h2>${title} ${XBTN}</h2>${fxRows(rows)}
    <div class="skrow" style="border-top:2px solid var(--line)"><div class="nm"><b>Total</b></div><div class="md">${total}</div></div>
    ${extra||""}<p class="dim" style="margin-top:10px">Bonuses come from features, feats and equipped items (Effects section of each). Formulas like <b>prof</b> or <b>cha</b> are calculated automatically.</p>`);}
-function explainCheck(a){const c=cur();
-  const rows=[[ABL_NAMES[a]+" modifier",amod(c,a)]];
+function explainCheck(a){const c=cur();const sb=ablBreakdown(c,a);
+  const rows=[[ABL_NAMES[a]+" modifier"+(sb.rows.length>1?' <span class="dim">(score '+sb.total+": "+sb.rows.map(r=>r[0]+" "+(r===sb.rows[0]?r[1]:fmt(r[1]))).join(" · ")+")</span>":""),amod(c,a)]];
   bonusDetail(c,"check."+a).forEach(b=>rows.push([esc(b.src),b.v]));
   explainModal(ABL_NAMES[a]+" check",rows,fmt(ablCheckMod(c,a)),
    `<button class="btn ghost" style="width:100%;margin-top:8px" onclick="closeModal();d20Roll('${ABL_NAMES[a]} check',${ablCheckMod(c,a)},'',{kind:'check',ab:'${a}'})">🎲 Roll</button>`);}
@@ -1811,6 +1846,8 @@ function explainAC(){const c=cur();const b=acBreakdown(c);
    `<p class="dim" style="margin-top:8px">Auto uses your equipped armor & shield (Items tab). Unarmored Defense is applied if you have the feature.</p>`}`);}
 function explainInit(){const c=cur();
   const rows=[["Dex modifier",amod(c,"dex")]];
+  bonusDetail(c,"check.dex").forEach(b=>rows.push([esc(b.src)+' <span class="dim">(Dex check)</span>',b.v]));
+  if(c.jack)rows.push(["Jack of All Trades",Math.floor(profBonus(c)/2)]);
   if(+c.initMisc)rows.push(["Misc bonus",+c.initMisc]);
   bonusDetail(c,"init").forEach(b=>rows.push([esc(b.src),b.v]));
   explainModal("Initiative",rows,fmt(initMod(c)),`
@@ -1819,6 +1856,7 @@ function explainInit(){const c=cur();
 function explainSpeed(){const c=cur();
   const rows=[["Base speed",+c.speed||30]];
   bonusDetail(c,"speed").forEach(b=>rows.push([esc(b.src),b.v]));
+  effectsFor(c,"speedmul").forEach(e=>{const m=+e.v;if(m>0&&m<=4&&m!==1)rows.push([esc(e.src)+" (×"+m+")",speedVal(c)-Math.floor(speedVal(c)/m)]);});
   explainModal("Speed",rows,speedVal(c)+" ft",`
    <div class="spacer"></div><label>Base speed (ft)</label><input type="number" value="${+c.speed||30}" onchange="cur().speed=+this.value||30;touch();renderTab()">`);}
 function explainSpell(which){const c=cur();const ab=c.spellcasting.ability;
@@ -2340,13 +2378,22 @@ function applyClassBasics(c){ // saves, hit die, profs — from lib if present, 
   const saves=(base&&base.saves.length?base.saves:SAVE_PROFS[main.name])||[];
   ABILITIES.forEach(a=>c.saveProf[a]=saves.includes(a));
   const p=CLASS_PROFS[main.name];if(p){c.profs.armor=p.armor;c.profs.weapons=p.weapons;if(p.tools)c.profs.tools=p.tools;}}
+/* Eldritch Knight and Arcane Trickster are third casters through their subclass */
+function casterKind(k){return CASTER_KIND[k.name]||(/eldritch knight/i.test(k.subclass||"")&&k.name==="Fighter"||/arcane trickster/i.test(k.subclass||"")&&k.name==="Rogue"?"third":null);}
+/* Caster level a class adds to the shared slot table.
+   Single class: half casters from level 2 in 2014 (2024 Paladins/Rangers and Artificers cast from level 1), third casters from level 3.
+   Multiclass: half casters round down in 2014 and up in 2024 (Artificer always up), third casters round down. */
+function casterLevelOf(c,k,single){const t=casterKind(k),L=+k.level||0;
+  if(t==="full")return L;
+  if(t==="half"){if(k.name==="Artificer")return c.spellcasting.artUp===false&&!single?Math.floor(L/2):Math.ceil(L/2);
+    if(single)return c.edition==="2024"||L>=2?Math.ceil(L/2):0;
+    return c.edition==="2024"?Math.ceil(L/2):Math.floor(L/2);}
+  if(t==="third")return single?(L>=3?Math.ceil(L/3):0):Math.floor(L/3);
+  return 0;}
 function autoSlotsFromClasses(c){ // returns true if it set anything
-  const single=c.classes.length===1;let cl=0,wl=0;
-  const artUp=c.spellcasting.artUp!==false; /* RAW: Artificer rounds UP in multiclass */
-  for(const k of c.classes){const t=CASTER_KIND[k.name];
-    if(t==="full")cl+=k.level;
-    else if(t==="half")cl+=(single||(k.name==="Artificer"&&artUp))?Math.ceil(k.level/2):Math.floor(k.level/2);
-    else if(t==="pact")wl+=k.level;}
+  const casters=c.classes.filter(k=>casterKind(k)&&casterKind(k)!=="pact");const single=casters.length===1; /* one slot-casting class (others may be non-casters or a warlock): its own table */let cl=0,wl=0;
+  for(const k of c.classes){const t=casterKind(k);
+    if(t==="pact")wl+=k.level;else if(t)cl+=casterLevelOf(c,k,single);}
   const sc=c.spellcasting;
   if(cl>0){const table=FULL_CASTER_SLOTS[Math.min(20,cl)]||[];
     for(let l=1;l<=9;l++){sc.slots[l].max=table[l-1]||0;sc.slots[l].used=Math.min(sc.slots[l].used,sc.slots[l].max);}}
@@ -2354,7 +2401,7 @@ function autoSlotsFromClasses(c){ // returns true if it set anything
   if(wl>0){sc.pact.max=wl===1?1:wl<11?2:wl<17?3:4;sc.pact.level=Math.min(5,Math.ceil(wl/2));sc.pact.used=Math.min(sc.pact.used,sc.pact.max);}
   else sc.pact.max=0;
   const kinds={Warlock:"cha",Bard:"cha",Sorcerer:"cha",Paladin:"cha",Cleric:"wis",Druid:"wis",Ranger:"wis",Wizard:"int",Artificer:"int"};
-  const caster=c.classes.find(k=>CASTER_KIND[k.name]);if(caster)sc.ability=kinds[caster.name]||sc.ability;
+  const caster=c.classes.find(k=>casterKind(k));if(caster)sc.ability=kinds[caster.name]||(casterKind(caster)==="third"?"int":sc.ability);
   return cl>0||wl>0;}
 
 /* ================== NEW CHARACTER WIZARD ================== */
@@ -3442,7 +3489,9 @@ function shortRest(){const c=cur();
   const cr=celestialResilience(c);
   touch();renderTab();toast("🌙 Short rest — pact slots"+(n?" and "+n+" feature"+(n>1?"s":""):"")+" restored. Spend hit dice to heal."+(cr?" ☀️ "+cr+" temp HP (Celestial Resilience).":""));}
 function longRest(){if(!confirm("Take a long rest? Restores HP, spell slots and "+(((cur()||{}).edition==="2024")?"all":"half")+" your hit dice."))return;
-  const c=cur();c.hp.current=maxHP(c);c.hp.temp=0;
+  const c=cur();
+  c.activeBuffs=[];c.concentration=null;c.wildSurge=null; /* temporary effects end first, so a buff's extra max HP doesn't linger */
+  c.hp.current=maxHP(c);c.hp.temp=0;
   for(let l=1;l<=9;l++)c.spellcasting.slots[l].used=0;
   c.spellcasting.pact.used=0;
   regainHitDice(c);
@@ -3805,8 +3854,8 @@ function checkLevelUpChoices(c,prev){ /* prev = {levels:{cls:lv}, maxLv} — que
       asis.forEach(L=>{
         const p=(c.plan||{})[k.name+"|"+L];
         if(p&&p.type==="asi"&&p.a1){
-          c.abilities[p.a1]=Math.min(30,c.abilities[p.a1]+1);
-          c.abilities[p.a2||p.a1]=Math.min(30,c.abilities[p.a2||p.a1]+1);
+          c.abilities[p.a1]=Math.min(ablCap(c,p.a1),c.abilities[p.a1]+1);
+          c.abilities[p.a2||p.a1]=Math.min(ablCap(c,p.a2||p.a1),c.abilities[p.a2||p.a1]+1);
           touch();toast("🗺️ Planned ASI applied ("+k.name+" "+L+"): +1 "+p.a1.toUpperCase()+", +1 "+(p.a2||p.a1).toUpperCase());}
         else if(p&&p.type==="feat"&&p.feat){
           qPush(()=>{const f=[...FEATS,...(db.customFeats||[])].find(x=>x.name===p.feat);
@@ -4618,8 +4667,10 @@ function asiPrompt(cls,lv){
     <button class="btn ghost" onclick="qNext()">Later</button></div>`);}
 function applyASI(){const c=cur();
   const a1=$("#asi1").value,a2=$("#asi2").value;
-  c.abilities[a1]=Math.min(30,c.abilities[a1]+1);
-  c.abilities[a2]=Math.min(30,c.abilities[a2]+1);
+  const room=a=>ablCap(c,a)-c.abilities[a];
+  if(room(a1)<(a1===a2?2:1)||room(a2)<1){toast("⚠️ That would push a score past "+ablCap(c,a1===a2||room(a1)<1?a1:a2)+" — pick another ability"+(c.houseRules?"":" (or turn on 🎲 House rules in Edit character)"),6000);return;}
+  c.abilities[a1]=c.abilities[a1]+1;
+  c.abilities[a2]=c.abilities[a2]+1;
   touch();toast("💪 "+a1.toUpperCase()+" +1, "+a2.toUpperCase()+" +1");qNext();}
 /* ---- level-up planner (roadmap) ---- */
 function plannerModal(){const c=cur();
@@ -4675,7 +4726,7 @@ function subclassOptions(ed,cls){ /* catalog + custom packs + SRD lib, deduped *
   return out;}
 function maxUses(c,f){ /* uses: number, or formula with prof, level, str…cha */
   if(!f||!f.uses)return 0;
-  return Math.max(0,evalFormula(c,f.uses));}
+  return Math.max(0,evalFormula(c,f.uses,false,f.cls));}
 function autoUses(name,desc){ /* best-effort detection of uses & recharge */
   const n=String(name||"").toLowerCase();
   for(const k in KNOWN_USES){const kk=k.toLowerCase();
@@ -6476,6 +6527,67 @@ function runSelfTests(){
     eq(identityProblem([{name:"Fighter",level:20},{name:"Wizard",level:1}],true),"");
     eq(identityProblem([{name:"Fighter",level:15},{name:"Wizard",level:5}],false),"");});
 
+  /* ---- rules math (v37) ---- */
+  t("uses count the feature's class level, not the character level",()=>{
+    const c=mk(x=>{x.classes=[{name:"Barbarian",subclass:"",level:3},{name:"Fighter",subclass:"",level:14}];});
+    eq(maxUses(c,{uses:KNOWN_USES["Rage"].uses}),3,"Rage");eq(maxUses(c,{uses:KNOWN_USES["Action Surge"].uses}),1,"Action Surge at fighter 14");
+    eq(maxUses(c,{uses:"level>=6?4:3",cls:"Barbarian"}),3,"a class feature's own formula: level = class level");
+    eq(maxUses(c,{uses:"level"}),17,"no class: character level");
+    const p=mk(x=>{x.classes=[{name:"Paladin",subclass:"",level:3},{name:"Fighter",subclass:"",level:10}];});
+    eq(maxUses(p,{uses:KNOWN_USES["Lay on Hands"].uses}),15,"Lay on Hands = paladin level × 5");
+    p.edition="2024";eq(maxUses(p,{uses:CLASS_USES["Paladin|Channel Divinity"]["2024"].uses,cls:"Paladin"}),2);});
+  t("effects on a class feature use that class's level too (Draconic Resilience style)",()=>{
+    const c=mk(x=>{x.classes=[{name:"Sorcerer",subclass:"",level:2},{name:"Fighter",subclass:"",level:6}];x.hp={max:40,current:40,temp:0};
+      x.features.push({name:"Draconic Resilience",cls:"Sorcerer",effects:[{t:"hpmax",v:"level"}]});});
+    eq(maxHP(c),42);});
+  t("spell slots: 2014 half casters start at level 2, 2024 at level 1",()=>{
+    const sl=(ed,classes)=>{const c=mk(x=>{x.edition=ed;x.classes=classes;});autoSlotsFromClasses(c);return [1,2,3,4].map(l=>c.spellcasting.slots[l].max).join(",");};
+    eq(sl("2014",[{name:"Paladin",subclass:"",level:1}]),"0,0,0,0");eq(sl("2024",[{name:"Paladin",subclass:"",level:1}]),"2,0,0,0");
+    eq(sl("2014",[{name:"Ranger",subclass:"",level:2}]),"2,0,0,0");eq(sl("2014",[{name:"Paladin",subclass:"",level:5}]),"4,2,0,0");
+    eq(sl("2024",[{name:"Paladin",subclass:"",level:5},{name:"Sorcerer",subclass:"",level:1}]),"4,3,0,0","2024 multiclass rounds half casters up");
+    eq(sl("2014",[{name:"Paladin",subclass:"",level:5},{name:"Sorcerer",subclass:"",level:1}]),"4,2,0,0","2014 rounds down");
+    eq(sl("2014",[{name:"Paladin",subclass:"",level:5},{name:"Fighter",subclass:"",level:3}]),"4,2,0,0","one casting class: its own table");});
+  t("spell slots: Eldritch Knight and Arcane Trickster are third casters",()=>{
+    const sl=classes=>{const c=mk(x=>{x.classes=classes;});autoSlotsFromClasses(c);return [[1,2,3,4].map(l=>c.spellcasting.slots[l].max).join(","),c.spellcasting.ability];};
+    eq(sl([{name:"Fighter",subclass:"Eldritch Knight",level:2}])[0],"0,0,0,0");
+    eq(JSON.stringify(sl([{name:"Fighter",subclass:"Eldritch Knight",level:3}])),'["2,0,0,0","int"]');
+    eq(sl([{name:"Rogue",subclass:"Arcane Trickster",level:7}])[0],"4,2,0,0");
+    eq(sl([{name:"Fighter",subclass:"Eldritch Knight",level:3},{name:"Wizard",subclass:"",level:2}])[0],"4,2,0,0","1 + 2 = caster level 3");});
+  t("long rest ends buffs before restoring HP",()=>{
+    const c=mk(x=>{x.hp={max:20,current:10,temp:0};x.customBuffs=[{name:"Aid-ish",fx:[{t:"hpmax",v:5}]}];x.activeBuffs=["Aid-ish"];});
+    longRest();eq(c.hp.current,20);eq(maxHP(c),20);});
+  t("ability scores: feats and races stop at 20, items and house rules can go higher",()=>{
+    const c=mk(x=>{x.abilities.str=20;x.abilities.dex=19;x.abilities.con=12;
+      x.features.push({name:"Heavily Armored",effects:[{t:"abl.str",v:1}]},{name:"Elf",effects:[{t:"abl.dex",v:2}]});});
+    eq(abl(c,"str"),20);eq(abl(c,"dex"),20);
+    c.houseRules=true;eq(abl(c,"str"),21,"house rules");delete c.houseRules;
+    c.features.push({name:"Primal Champion",effects:[{t:"abl.str",v:4},{t:"ablmax.str",v:4}]});eq(abl(c,"str"),24,"Primal Champion raises the maximum");
+    c.inventory.items.push({id:"am",name:"Amulet of Health",cat:"Wondrous",qty:1,equipped:true,effects:[{t:"ablset.con",v:19}]});
+    eq(abl(c,"con"),19,"becomes 19");c.abilities.con=20;eq(abl(c,"con"),20,"never lowers a higher score");
+    c.inventory.items.push({id:"bt",name:"Tome-ish",cat:"Wondrous",qty:1,equipped:true,effects:[{t:"abl.dex",v:2}]});eq(abl(c,"dex"),22,"items add past 20");
+    eq(ablCap(c,"str"),24);eq(ablCap(c,"wis"),20);});
+  t("magic items that set a score get the effect, and the old note stops growing",()=>{
+    const it=enrichItem({name:"Amulet of Health",desc:"x"});eq(JSON.stringify(it.effects),'[{"t":"ablset.con","v":19}]');enrichItem(it);eq(it.desc,"x");
+    eq(enrichItem({name:"Belt of Fire Giant Strength"}).effects[0].v,25);
+    const c=migrate({name:"Old",abilities:{},inventory:{items:[{name:"Amulet of Health",desc:"Nice.\n(Sets CON to 19 — adjust manually if needed.)\n(Sets CON to 19 — adjust manually if needed.)"}]}});
+    eq(c.inventory.items[0].desc,"Nice.");});
+  t("initiative is a Dexterity check: Jack of All Trades and Dex-check bonuses count",()=>{
+    const c=mk(x=>{x.classes=[{name:"Bard",subclass:"",level:5}];x.jack=true;});eq(initMod(c),1);
+    c.features.push({name:"Lucky charm",effects:[{t:"check.dex",v:2}]});eq(initMod(c),3);});
+  t("Monk Unarmored Defense needs no shield; Barbarian's allows one",()=>{
+    const c=mk(x=>{x.classes=[{name:"Monk",subclass:"",level:2}];x.acMode="auto";x.abilities.dex=16;x.abilities.wis=16;
+      x.features.push({name:"Unarmored Defense",cls:"Monk",desc:"Wisdom"});});
+    eq(acVal(c),16);c.inventory.items.push({id:"sh",name:"Shield",cat:"Shield",qty:1,equipped:true,effects:[]});eq(acVal(c),15);
+    const b=mk(x=>{x.classes=[{name:"Barbarian",subclass:"",level:2}];x.acMode="auto";x.abilities.dex=14;x.abilities.con=16;
+      x.features.push({name:"Unarmored Defense",cls:"Barbarian",desc:"Constitution"});x.inventory.items.push({id:"sh",name:"Shield",cat:"Shield",qty:1,equipped:true,effects:[]});});
+    eq(acVal(b),17);});
+  t("a new concentration dismisses the old one's summons",()=>{
+    const c=mk(x=>{x.companions=[{id:"s1",name:"Spirit",kind:"summon",conc:true,active:true,hpMax:5,hpCur:5,attacks:[]}];x.concentration="Spirit";});
+    setConcentration("Bless");eq(c.companions[0].active,false);});
+  t("Bane needs concentration; Haste doubles speed",()=>{
+    const c=mk();ok(buffConc(c,BUFFS.find(b=>b.name==="Bane")));
+    c.activeBuffs=["Haste"];eq(speedVal(c),60);c.exhaustion=0;});
+
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;
@@ -6513,6 +6625,6 @@ function runSelfTests(){
 </script>
 </body>
 </html>
-<!-- Grimoire v36 -->
+<!-- Grimoire v37 -->
 
 

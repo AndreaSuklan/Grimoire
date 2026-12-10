@@ -95,12 +95,14 @@ An effect is `{t, v, on?, ab?, dt?, dType?, ed?, when?}`:
 
 - `t` target, from `EFFECT_GROUPS` (`abl.str`, `save.all`, `skill.stealth`, `check.dex`, `ac`, `init`, `speed`, `hpmax`,
   `atk.melee`, `dmg.all`, `dmg.any`, `spell.dc`, `dmg.spell`, `ability.dc`, `dmg.ability`, `heal`, `resist.fire`, `condimm.Prone`, `custom.resist`…). `x.all` reaches every `x.*`.
-- `v` number, formula string (`prof`, `level`, `str`…`cha` modifiers, class names = class level, `min`/`max`, ternaries),
+- `v` number, formula string (`prof`, `level`, `str`…`cha` modifiers, class names = class level, `min`/`max`, ternaries; parsed by `calcFormula`, never `eval`). In a class feature (`f.cls`), `level` means that class's level,
   or dice (`"1d6"`, `"-1d4"`, damage targets only). Dice are rolled with the damage, never added to flat totals.
 - `on` scope: `{k:"self"}` (carrying item), `{k:"item",id}`, `{k:"spell",name}`, `{k:"school",v}`, `{k:"cantrip"}`,
   `{k:"ask",what}` (buff target picked when switched on). A broken scope matches nothing, never everything.
 - `ab` only for attacks using that ability (Rage: str); `dt` damage-type filter; `dType` damage type of dice;
   `ed` edition-only; `when` "armored"|"unarmored".
+
+Ability scores go through `ablBreakdown()`: feature/feat/race increases stop at `ablCap()` (20, house rules 30, `ablmax.*` raises it); items and buffs add after; `ablset.*` sets a floor. Speed multipliers: `speedmul`.
 
 Sources, all through `activeEffects(c)`: features, equipped (and attuned if needed) items, active buffs, Wild
 Surge, and `ruleEffects(c)` (2024 exhaustion, armour Str requirement, variant encumbrance). Read numbers with
