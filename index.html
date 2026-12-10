@@ -342,19 +342,20 @@ const EFFECT_GROUPS=[
  ["Spellcasting",[["spell.dc","Spell save DC"],["spell.atk","Spell attack rolls"],["dmg.spell","Spell damage (Spell attacks)"]]],
  ["Abilities (damaging features)",[["ability.dc","Ability save DC"],["ability.atk","Ability attack rolls"],["dmg.ability","Ability damage"]]],
  ["Healing",[["heal","Healing you give (Healing section)"]]],
- ["Resistances & immunities",[...DMG_TYPES.map(t=>["resist."+t,"Resist "+t]),...DMG_TYPES.map(t=>["immune."+t,"Immune to "+t]),...DMG_TYPES.map(t=>["vuln."+t,"Vulnerable to "+t])]],
+ ["Resistances & immunities",[["resist.all","Resist all damage"],["immune.all","Immune to all damage"],["vuln.all","Vulnerable to all damage"],...DMG_TYPES.map(t=>["resist."+t,"Resist "+t]),...DMG_TYPES.map(t=>["immune."+t,"Immune to "+t]),...DMG_TYPES.map(t=>["vuln."+t,"Vulnerable to "+t])]],
  ["Condition immunities",CONDITIONS.map(cd=>["condimm."+cd,"Immune: "+cd])],
  ["Custom defenses (type the text as value)",[["custom.resist","Custom resistance…"],["custom.immune","Custom immunity…"],["custom.vuln","Custom vulnerability…"]]]];
 const EFFECT_LABELS=Object.fromEntries(EFFECT_GROUPS.flatMap(g=>g[1]));
 const isDefTarget=t=>/^(resist|immune|vuln|condimm)\./.test(t||"");
 const fxLabel=e=>{
   if(/^custom\./.test(e.t||""))return ({resist:"Resistant to",immune:"Immune to",vuln:"Vulnerable to"}[e.t.split(".")[1]]||"")+" “"+esc(String(e.v))+"”";
-  return esc(EFFECT_LABELS[e.t]||e.t)+(isDefTarget(e.t)?"":" "+esc(String(e.v))+(e.dType?" "+esc(e.dType):""))+dtLabel(e.dt)+(e.on?" ("+esc(scopeLabel(typeof cur==="function"?cur():null,e.on))+" only)":"");};
+  return esc(EFFECT_LABELS[e.t]||e.t)+(isDefTarget(e.t)?(e.from&&DMG_SOURCES[e.from]?" from "+DMG_SOURCES[e.from]:""):" "+esc(String(e.v))+(e.dType?" "+esc(e.dType):""))+dtLabel(e.dt)+(e.on?" ("+esc(scopeLabel(typeof cur==="function"?cur():null,e.on))+" only)":"");};
 /* Damage-type filter on an effect (e.g. Radiant Soul: only radiant or fire damage). Lower-case type names. */
 function normDt(v){const a=(Array.isArray(v)?v:String(v||"").split(/[^a-z]+/i)).map(x=>String(x).toLowerCase().trim()).filter(x=>DMG_TYPES.includes(x));
   return a.length?[...new Set(a)]:null;}
 /* a malformed damage-type filter becomes [] (matches nothing) — never "no filter", which would apply it everywhere */
 function fxSanitize(e){if(e&&e.dt!==undefined)e.dt=normDt(e.dt)||[];
+  if(e&&e.from!==undefined&&!(DMG_SOURCES[e.from]&&/^(resist|immune|vuln)\./.test(e.t||"")))delete e.from;
   if(e&&e.on!==undefined&&!scopeValid(e.on))e.on={k:"bad"}; /* a broken target matches nothing — never "everything" */
   if(e&&isDiceVal(e.v)&&!/^dmg\./.test(e.t||""))e.v=0; /* dice only mean something on damage */
   if(e&&e.dType!==undefined){const d=normDt(e.dType);if(d)e.dType=d[0];else delete e.dType;}}
@@ -364,6 +365,9 @@ function fxSanitize(e){if(e&&e.dt!==undefined)e.dt=normDt(e.dt)||[];
    you switch it on ({k:"ask",what:"weapon"|"armor"|"spell"}, stored in c.buffTargets[buff name]). No e.on = everything.
    Attack-type targets (to hit, damage, spell DC for that spell) are matched against the attack; any other target
    with an item scope counts while that item is equipped (and attuned if it needs it). */
+/* Where damage comes from, for defenses that only work against some sources ("nonmagical attacks", "spells") */
+const DMG_SOURCES={nonmagical:"nonmagical attacks",spell:"spells"};
+const normDmgType=v=>{const x=String(v||"").toLowerCase().replace(/[^a-z]/g,"");return DMG_TYPES.includes(x)?x:"";};
 const SCHOOLS=["abjuration","conjuration","divination","enchantment","evocation","illusion","necromancy","transmutation"];
 const ASK_WHAT={weapon:"weapon",armor:"armor or shield",spell:"spell"};
 function scopeValid(on){if(!on||typeof on!=="object")return false;
@@ -870,7 +874,7 @@ const BUFFS=[
  {name:"Rage",ic:"😡",conc:false,fx:[ /* uses the Barbarian level, so multiclassing doesn't inflate it; Strength attacks only */
    {t:"dmg.melee",v:"barbarian>=16?4:barbarian>=9?3:2",ab:"str",ed:"2014"}, /* 2014: melee weapon attacks using Strength */
    {t:"dmg.all",v:"barbarian>=16?4:barbarian>=9?3:2",ab:"str",ed:"2024"}, /* 2024: any attack using Strength (thrown included) */
-   {t:"custom.resist",v:"bludgeoning, piercing & slashing (Rage)"}],note:"damage bonus on Strength attacks & resistance while raging"},
+   {t:"resist.bludgeoning",v:1},{t:"resist.piercing",v:1},{t:"resist.slashing",v:1}],note:"damage bonus on Strength attacks & resistance while raging"},
  {name:"Shield (spell)",ic:"🛡️",fx:[{t:"ac",v:5}],note:"+5 AC until the start of your next turn"},
  {name:"Shield of Faith",ic:"✝️",conc:true,fx:[{t:"ac",v:2}],note:"+2 AC (concentration)"},
  {name:"Bless",ic:"✨",conc:true,d20:{on:["attack","save"],dice:"1d4"},note:"+1d4 to attacks & saves (concentration)"},
@@ -1028,7 +1032,7 @@ function recoverFrom(how){
   save();closeModal();showList();
   toast(pd?"↩ Last good copy restored":"Started fresh. The damaged data is kept aside on this device.");}
 /* "Don't ask again" answers live per character in c.dontAsk[key]; ⚙️ lists them with an "Ask again" button. */
-const DONT_ASK_LABELS={hpLevelUp:"Hit points on level-up: always take the average"};
+const DONT_ASK_LABELS={hpLevelUp:"Hit points on level-up: always take the average",dmgDetails:"Damage taken: just ask for the amount (no type or source)"};
 function resetDontAsk(k){const c=cur();if(!c)return;delete c.dontAsk[k];touch();openSrdManager();toast("The app will ask again");}
 /* ---- homebrew shapes (stored app-wide, also restored from backups): anything else is dropped ---- */
 const _str=(v,d="")=>typeof v==="string"?v:d;
@@ -1161,7 +1165,9 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   c.exhaustion=Math.max(0,Math.min(6,+c.exhaustion||0));
   /* defenses — every sub-field, not just the parent: a half-built object used to throw */
   const d=c.defenses=_obj(c.defenses,{});
-  d.dmg=_obj(d.dmg,{});d.condimm=_arr(d.condimm,[]);d.custom=_arr(d.custom,[]);
+  d.dmg=_obj(d.dmg,{});d.condimm=_arr(d.condimm,[]);
+  d.custom=_arr(d.custom,[]).filter(x=>x&&typeof x.t==="string"&&DEF_STATES[x.s]).map(x=>{const o={t:x.t,s:x.s};
+    const dt=x.dt==="all"?"all":normDmgType(x.dt);if(dt){o.dt=dt;if(DMG_SOURCES[x.from])o.from=x.from;}return o;});
   /* details */
   c.details=_obj(c.details,{});
   ["height","weight","age","eyes","hair","skin","flavor"].forEach(k=>c.details[k]=c.details[k]||"");
@@ -2023,15 +2029,16 @@ function scopeOptions(sel,mode){const c=cur();
   if(!found)h+=`<option value="${esc(sel)}" selected>⚠️ ${esc(scopeLabel(c,scopeDec(sel)||{k:"bad"}))} — not available here</option>`;
   return h;}
 /* Fields the editor has no input for (ab, ed, when…) ride along in data-x so saving a feature never strips them. */
-function fxRow(e,mode,defScope){const {t,v,dt,on,dType,...x}=e||{};const isDmg=/^dmg\./.test(t||"");mode=mode||_fxMode;
+function fxRow(e,mode,defScope){const {t,v,dt,on,dType,from,...x}=e||{};const isDmg=/^dmg\./.test(t||"");const isDef=/^(resist|immune|vuln)\./.test(t||"");mode=mode||_fxMode;
   const sel=e?scopeEnc(on):(defScope||"");
   return `<div class="fxrow" style="margin-bottom:8px" data-x="${esc(JSON.stringify(x))}"><div class="row">
-  <select class="fxT" style="flex:2" onchange="const d=this.closest('.fxrow').querySelector('.fxD');d.style.display=/^dmg\./.test(this.value)?'':'none'">${fxOptions(t)}</select>
+  <select class="fxT" style="flex:2" onchange="const r=this.closest('.fxrow');r.querySelector('.fxD').style.display=/^dmg\./.test(this.value)?'':'none';r.querySelector('.fxF').style.display=/^(resist|immune|vuln)\./.test(this.value)?'':'none'">${fxOptions(t)}</select>
   <input class="fxV" style="flex:1" placeholder="1, prof, cha, 1d6…" value="${esc(v!=null?v:"")}">
   <button class="iconbtn" style="flex:none" onclick="this.closest('.fxrow').remove()">✕</button></div>
   <div class="row fxD" style="margin-top:4px;${isDmg?"":"display:none"}">
    <input class="fxDF" placeholder="only on attacks dealing (optional): radiant, fire" value="${esc((dt||[]).join(", "))}">
    <input class="fxDT" placeholder="dice deal (optional): necrotic" value="${esc(dType||"")}"></div>
+  <select class="fxF" style="margin-top:4px;${isDef?"":"display:none"}" title="Only damage from…"><option value="">From any source</option>${Object.keys(DMG_SOURCES).map(k=>`<option value="${k}" ${from===k?"selected":""}>Only from ${DMG_SOURCES[k]}</option>`).join("")}</select>
   <select class="fxS" style="margin-top:4px" title="What this bonus applies to">${scopeOptions(sel,mode)}</select></div>`;}
 function fxAddRow(){const weapon=_fxMode==="item"&&($("#it_cat")||{}).value==="Weapon";
   $('#fxList').insertAdjacentHTML('beforeend',fxRow(null,_fxMode,weapon?"self":""));}
@@ -2042,7 +2049,8 @@ function fxEditor(effects,mode){_fxMode=mode||"feature";return `<label>Effects �
 function fxCollect(){return $$("#fxList .fxrow").map(r=>{
   const t=r.querySelector(".fxT").value,vr=r.querySelector(".fxV").value.trim();
   let x={};try{x=JSON.parse(r.dataset.x||"{}")||{};}catch(e){x={};}
-  const {on:_old,dType:_dt,...rest}=x;x=rest;
+  const {on:_old,dType:_dt,from:_fr,...rest}=x;x=rest;
+  const fEl=r.querySelector(".fxF");if(fEl&&fEl.value&&DMG_SOURCES[fEl.value]&&/^(resist|immune|vuln)\./.test(t))x.from=fEl.value;
   const sEl=r.querySelector(".fxS");const on=sEl?scopeDec(sEl.value):null;
   if(sEl&&sEl.value&&!on)x.on={k:"bad"}; /* unknown target kept broken (matches nothing), never widened */
   if(on)x.on=on;
@@ -2612,7 +2620,7 @@ function renderMain(){const c=cur();const pb=profBonus(c);
       <button class="btn small" style="flex:none" onclick="commitHp()">Apply</button>
       <button class="btn ghost small" style="flex:none" onclick="cancelHp()">Cancel</button></div>`:""}
     <div class="row" style="margin-top:10px">
-      <button class="btn ghost small" onclick="hpPrompt(-1)">Damage…</button>
+      <button class="btn ghost small" onclick="damagePrompt()">Damage…</button>
       <button class="btn ghost small" onclick="hpPrompt(1)">Heal…</button>
       <button class="btn ghost small" onclick="tempHpPrompt()">Temp HP…</button>
     </div>
@@ -3223,16 +3231,25 @@ function saveAbilities(){const c=cur();ABILITIES.forEach(a=>c.abilities[a]=Math.
 function editStat(which){which==="ac"?explainAC():explainSpeed();}
 function toggleInspiration(){const c=cur();c.inspiration=!c.inspiration;touch();renderTab();if(c.inspiration)toast("⭐ Inspiration gained!");}
 /* Single damage/healing path — the ± buttons and the Damage…/Heal… prompts must behave identically. */
-function applyDamage(n){const c=cur();if(!c)return;
-  n=Math.max(0,Math.floor(+n||0));if(!n)return;
-  const absorbed=Math.min(+c.hp.temp||0,n);
+/* Returns a note for the toast when the damage hit a dying character: a death-save failure (two on a critical hit),
+   or instant death from massive damage (what's left after reaching 0 HP is at least your max HP). */
+function applyDamage(n){const c=cur();if(!c)return "";
+  const crit=_nextDmgCrit;_nextDmgCrit=false;
+  n=Math.max(0,Math.floor(+n||0));if(!n)return "";
+  const before=c.hp.current,mhp=maxHP(c);
+  const absorbed=Math.min(+c.hp.temp||0,n),rest=n-absorbed;
   c.hp.temp=(+c.hp.temp||0)-absorbed;
-  c.hp.current=Math.max(0,c.hp.current-(n-absorbed));
+  c.hp.current=Math.max(0,before-rest);
+  let note="";
+  if(rest>0&&(before<=0?rest>=mhp:c.hp.current===0&&rest-before>=mhp)){c.deathSaves.f=3;note="💀 Massive damage — instant death";}
+  else if(rest>0&&before<=0){c.deathSaves.f=Math.min(3,c.deathSaves.f+(crit?2:1));
+    note=c.deathSaves.f>=3?"💀 Three death-save failures — your character has died":"❌ Death-save failure"+(crit?" ×2 (critical hit)":"")+" ("+c.deathSaves.f+"/3)";}
   touch();renderTab();
   if(c.hp.current<=0){ /* unconscious: concentration ends outright, no save */
     if(c.concentration)endConcentration("you dropped to 0 HP");
     dropConcentrationBuffs();}
-  else if(c.concentration)concCheckModal(n);}
+  else if(c.concentration)concCheckModal(n);
+  return note;}
 function dropConcentrationBuffs(){const c=cur();if(!c||!(c.activeBuffs||[]).length)return;
   const keep=c.activeBuffs.filter(bn=>{const b=allBuffs(c).find(x=>x.name===bn);return !buffConc(c,b);});
   if(keep.length!==c.activeBuffs.length){c.activeBuffs=keep;touch();renderTab();}}
@@ -3271,7 +3288,7 @@ function commitHp(){
     lastHpUndo={t:"c",hp:{...c.hp},death:{...c.deathSaves},conc:c.concentration,
       buffs:[...(c.activeBuffs||[])],comps:(c.companions||[]).map(p=>p.active!==false)};
     const hadConc=!!c.concentration;
-    d<0?applyDamage(-d):applyHealing(d);
+    const dying=d<0?applyDamage(-d):(applyHealing(d),"");
     const lost=hadConc&&!c.concentration;
     /* Unstable Backlash: right after taking damage while raging */
     const backlash=d<0&&c.hp.current>0&&buffOn(c,"Rage")&&hasFeat(c,"Barbarian","Unstable Backlash");
@@ -3279,6 +3296,7 @@ function commitHp(){
       <div class="big">${c.hp.current}<span style="font-size:16px;color:var(--dim)"> / ${maxHP(c)}</span></div>
       ${c.hp.temp?`<div class="dim">+${c.hp.temp} temp HP left</div>`:""}
       ${lost?'<div class="dim">🧠 concentration ended</div>':""}
+      ${dying?`<div class="warn">${esc(dying)}</div>`:""}
       <div class="dice-adv"><button class="pill" onclick="undoHp()">↩ Undo</button>${backlash?`<button class="pill" onclick="surgeChoice('backlash')" title="reaction: a new Wild Surge effect">🌀 Unstable Backlash</button>`:""}</div>`,backlash?8000:5000);}
   else{
     const i=(c.companions||[]).findIndex(x=>x.id===t);
@@ -3396,8 +3414,79 @@ function saveCustomBuff(i){const c=cur();
 function grantedDefs(c){ /* from item/feature effects like resist.fire */
   const out=[];
   activeEffects(c).forEach(e=>{const m=/^(resist|immune|vuln)\.([a-z]+)$/.exec(e.t||"");
-    if(m)out.push({s:m[1],t:m[2],src:e.src});});
+    if(m)out.push({s:m[1],t:m[2]+(e.from&&DMG_SOURCES[e.from]?" from "+DMG_SOURCES[e.from]:""),src:e.src});});
   return out;}
+/* Every damage defense the character has, in one shape: {s:"resist"|"immune"|"vuln", t:type|"all", from?, src}.
+   Free-text entries (no type) can't be applied automatically and come back in `text`. */
+function defenseEntries(c){
+  const d=c.defenses||{},list=[],text=[];
+  Object.keys(d.dmg||{}).forEach(t=>{const s=d.dmg[t],ty=normDmgType(t);if(DEF_STATES[s]&&ty)list.push({s,t:ty,src:"Resistances & Immunities"});});
+  (d.custom||[]).forEach(x=>{const ty=x.dt==="all"?"all":normDmgType(x.dt);
+    if(ty&&DEF_STATES[x.s])list.push({s:x.s,t:ty,from:DMG_SOURCES[x.from]?x.from:undefined,src:x.t});else text.push({s:x.s,t:x.t,src:"Resistances & Immunities"});});
+  activeEffects(c).forEach(e=>{const m=/^(resist|immune|vuln)\.([a-z]+)$/.exec(e.t||"");
+    if(m){const ty=m[2]==="all"?"all":normDmgType(m[2]);if(ty)list.push({s:m[1],t:ty,from:DMG_SOURCES[e.from]?e.from:undefined,src:e.src});}
+    const cm=/^custom\.(resist|immune|vuln)$/.exec(e.t||"");if(cm&&e.v)text.push({s:cm[1],t:String(e.v),src:e.src});});
+  return {list,text};}
+const DEF_TO={resist:"Resistant to",immune:"Immune to",vuln:"Vulnerable to"};
+const defLine=e=>DEF_TO[e.s]+" "+(e.t==="all"?"all damage":e.t)+(e.from?" from "+DMG_SOURCES[e.from]:"")+" ("+e.src+")";
+/* Damage after your defenses. type: any spelling of a damage type (case and spaces don't matter); source: "" (not
+   sure), "weapon" (nonmagical attack), "magicweapon", "spell", "other". Immunity → 0; resistance halves (round down);
+   vulnerability doubles; resistance and vulnerability both apply, in that order. Several resistances don't stack.
+   A defense limited to a source is only used when the source is known ("maybe" otherwise). */
+function damageAfterDefenses(c,n,type,source){
+  n=Math.max(0,Math.floor(+n||0));const T=normDmgType(type);const {list,text}=defenseEntries(c);
+  const r={final:n,type:T,applied:[],maybe:[],text,all:list};
+  if(!T)return r;
+  const rel=list.filter(e=>e.t===T||e.t==="all");
+  const srcOk=e=>!e.from||(e.from==="nonmagical"?source==="weapon":e.from===source);
+  r.maybe=source?[]:rel.filter(e=>e.from);
+  const on=rel.filter(srcOk);
+  const imm=on.find(e=>e.s==="immune"),rs=on.find(e=>e.s==="resist"),vu=on.find(e=>e.s==="vuln");
+  if(imm){r.applied.push([defLine(imm),-n]);r.final=0;return r;}
+  let v=n;
+  if(rs){const h=Math.floor(v/2);r.applied.push([defLine(rs),h-v]);v=h;}
+  if(vu){r.applied.push([defLine(vu),v]);v*=2;}
+  r.final=v;return r;}
+/* 💥 Damage taken: amount, optional type and source, critical hit while at 0 HP. "Don't ask again" brings back the
+   plain amount prompt (reset in ⚙️). */
+let _dmgForm={type:"",source:""};
+const DMG_SRC_OPTS=[["weapon","Weapon or natural attack (nonmagical)"],["magicweapon","Magic weapon"],["spell","Spell"],["other","Other"]];
+function damagePrompt(){const c=cur();if(!c)return;
+  if((c.dontAsk||{}).dmgDetails){hpPrompt(-1);return;}
+  _dmgForm={type:"",source:""};
+  openModal(`<h2>💥 Damage taken ${XBTN}</h2>
+   <label>Amount</label><input id="dmgN" type="number" min="1" inputmode="numeric" oninput="dmgPreview()">
+   <div class="spacer"></div><label>Damage type <span class="dim">(optional)</span></label>
+   <div class="cond-grid" id="dmgT">${DMG_TYPES.map(t=>`<button class="pill" data-v="${t}" onclick="dmgPick('type','${t}')">${t}</button>`).join("")}</div>
+   <div class="spacer"></div><label>Where it came from <span class="dim">(optional)</span></label>
+   <div class="cond-grid" id="dmgS">${DMG_SRC_OPTS.map(([k,l])=>`<button class="pill" data-v="${k}" onclick="dmgPick('source','${k}')">${l}</button>`).join("")}</div>
+   ${c.hp.current<=0?`<label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin-top:8px"><input type="checkbox" id="dmgCrit"> Critical hit (two death-save failures)</label>`:""}
+   <div id="dmgOut" class="card" style="background:var(--card2);margin-top:10px"></div>
+   <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px"><input type="checkbox" id="dmgSkip"> Next time just ask for the amount (don't ask again)</label>
+   <div class="spacer"></div><button class="btn danger" style="width:100%" onclick="dmgApply()">Apply damage</button>`);
+  dmgPreview();setTimeout(()=>{const el=$("#dmgN");if(el)el.focus();},50);}
+function dmgPick(k,v){_dmgForm[k]=_dmgForm[k]===v?"":v; /* tap again to clear */
+  $$(k==="type"?"#dmgT .pill":"#dmgS .pill").forEach(p=>p.classList.toggle("on",p.dataset.v===_dmgForm[k]));dmgPreview();}
+function dmgPreview(){const c=cur();const out=$("#dmgOut");if(!c||!out)return;
+  const n=Math.max(0,Math.floor(+($("#dmgN")||{}).value||0));const r=damageAfterDefenses(c,n,_dmgForm.type,_dmgForm.source);
+  const li=x=>`<div class="dim" style="margin:2px 0">${x}</div>`;
+  let h="";
+  if(!r.type){h+=r.all.length||r.text.length?`<div><b>Your defenses</b> — pick a damage type to apply them:</div>${r.all.map(e=>li(esc(defLine(e)))).join("")}`:`<div class="dim">You have no resistances, immunities or vulnerabilities.</div>`;}
+  else{h+=r.applied.length?r.applied.map(([l,v])=>`<div class="skrow"><div class="nm">${esc(l)}</div><div class="md">${fmt(v)}</div></div>`).join(""):`<div class="dim">No defense against ${esc(r.type)} damage${_dmgForm.source?" from this source":""}.</div>`;
+    if(r.maybe.length)h+=`<div style="margin-top:6px"><b>Might apply</b> — pick where it came from:</div>${r.maybe.map(e=>li(esc(defLine(e)))).join("")}`;}
+  if(r.text.length)h+=`<div style="margin-top:6px"><b>Check yourself</b> (written as text):</div>${r.text.map(e=>li(esc(DEF_TO[e.s]+" "+e.t+" ("+e.src+")"))).join("")}`;
+  h+=`<div class="skrow" style="border-top:2px solid var(--line);margin-top:6px"><div class="nm"><b>Damage you take</b></div><div class="md">${r.final}</div></div>`;
+  out.innerHTML=h;}
+let _nextDmgCrit=false;
+function dmgApply(){const c=cur();if(!c)return;
+  const n=Math.floor(+($("#dmgN")||{}).value||0);if(!(n>0)){toast("Enter the damage first");return;}
+  const r=damageAfterDefenses(c,n,_dmgForm.type,_dmgForm.source);
+  if($("#dmgSkip")&&$("#dmgSkip").checked)(c.dontAsk=c.dontAsk||{}).dmgDetails=true;
+  const crit=!!($("#dmgCrit")&&$("#dmgCrit").checked);
+  closeModal();
+  if(!r.final){touch();toast("🛡️ No damage — "+esc(r.applied.length?r.applied[0][0]:"immune"));return;}
+  if(hpPending.t)commitHp();
+  _nextDmgCrit=crit;tallyHp("c",-r.final);commitHp();}
 function grantedCondImm(c){ /* from item/feature effects like condimm.Charmed */
   const out=[];
   activeEffects(c).forEach(e=>{const m=/^condimm\.(\w+)$/.exec(e.t||"");
@@ -3446,17 +3535,23 @@ function editDefenses(){const c=cur();const d=c.defenses;
    ${(d.custom||[]).map((x,i)=>`<div class="row" style="margin-bottom:6px">
      <span class="pill" style="flex:1;justify-content:space-between">${esc(x.t)} <b style="color:${DEF_STATES[x.s][1]}">${DEF_STATES[x.s][0]}</b></span>
      <button class="iconbtn" style="flex:none" onclick="cur().defenses.custom.splice(${i},1);touch();editDefenses()">✕</button></div>`).join("")}
-   <div class="row"><input id="cdf_t" placeholder="e.g. nonmagical bludgeoning">
-     <select id="cdf_s" style="max-width:140px"><option value="resist">Resistant</option><option value="immune">Immune</option><option value="vuln">Vulnerable</option></select>
+   <div class="row"><select id="cdf_s" style="max-width:140px"><option value="resist">Resistant</option><option value="immune">Immune</option><option value="vuln">Vulnerable</option></select>
+     <select id="cdf_dt"><option value="all">all damage</option>${DMG_TYPES.map(t=>`<option>${t}</option>`).join("")}<option value="">(other — type it)</option></select></div>
+   <div class="row" style="margin-top:6px"><select id="cdf_from"><option value="">from any source</option>${Object.keys(DMG_SOURCES).map(k=>`<option value="${k}">from ${DMG_SOURCES[k]}</option>`).join("")}</select>
+     <input id="cdf_t" placeholder="note or other text (optional)">
      <button class="btn small" style="flex:none" onclick="addCustomDef()">Add</button></div>
+   <p class="dim">Entries with a damage type are applied by 💥 Damage…; free text is shown there as a reminder.</p>
    <hr><h3>Condition immunities</h3><div class="spacer"></div>
    <div class="cond-grid">${CONDITIONS.map(cd=>`<button class="pill ${d.condimm.includes(cd)?"on":""}" onclick="toggleCondImm('${cd}')">${cd}</button>`).join("")}</div>
    ${grantedCondImm(c).length?`<p class="dim" style="margin-top:8px">✦ From items & features: ${[...new Set(grantedCondImm(c).map(x=>x.t+" ("+esc(x.src)+")"))].join(" · ")}</p>`:""}
    <div class="spacer"></div>
    <p class="dim">Items and features can also grant all of these automatically — add a "Resist …" or "Immune: condition" entry in their Effects section.</p>
    <button class="btn" style="width:100%" onclick="closeModal();renderTab()">Done</button>`);}
-function addCustomDef(){const t=$("#cdf_t").value.trim();if(!t){toast("Describe the resistance first");return;}
-  cur().defenses.custom.push({t,s:$("#cdf_s").value});touch();editDefenses();}
+function addCustomDef(){const s=$("#cdf_s").value,dt=$("#cdf_dt").value,from=$("#cdf_from").value,note=$("#cdf_t").value.trim();
+  if(!dt&&!note){toast("Pick a damage type or describe it");return;}
+  const e={s,t:note||((dt==="all"?"all damage":dt)+(from?" from "+DMG_SOURCES[from]:""))};
+  if(dt){e.dt=dt;if(DMG_SOURCES[from])e.from=from;}
+  cur().defenses.custom.push(e);touch();editDefenses();}
 function cycleDef(t){const d=cur().defenses;
   const order=[undefined,"resist","immune","vuln"];
   d.dmg[t]=order[(order.indexOf(d.dmg[t])+1)%4];
@@ -6588,6 +6683,47 @@ function runSelfTests(){
     const c=mk();ok(buffConc(c,BUFFS.find(b=>b.name==="Bane")));
     c.activeBuffs=["Haste"];eq(speedVal(c),60);c.exhaustion=0;});
 
+  /* ---- damage types, sources, resistances, dying (v38) ---- */
+  t("damage types match whatever the case or spacing",()=>{eq(normDmgType(" Fire "),"fire");eq(normDmgType("BLUDGEONING"),"bludgeoning");
+    eq(normDmgType("thun der"),"thunder");eq(normDmgType("fyre"),"");eq(normDmgType(null),"");});
+  t("resistance halves (down), immunity zeroes, vulnerability doubles, both apply in order",()=>{
+    const c=mk(x=>{x.defenses.dmg={fire:"resist",cold:"immune",psychic:"vuln"};});
+    eq(damageAfterDefenses(c,7,"Fire","").final,3);eq(damageAfterDefenses(c,7,"cold","").final,0);eq(damageAfterDefenses(c,7,"psychic","").final,14);
+    eq(damageAfterDefenses(c,7,"acid","").final,7);eq(damageAfterDefenses(c,7,"","").final,7,"no type: nothing applied");
+    eq(damageAfterDefenses(c,7,"","").all.length,3,"but every defense is listed");
+    c.features.push({name:"Cursed",effects:[{t:"vuln.fire",v:1}]});eq(damageAfterDefenses(c,7,"fire","").final,6,"7 → 3 → 6");
+    c.features.push({name:"Ring",effects:[{t:"resist.fire",v:1}]});eq(damageAfterDefenses(c,7,"fire","").final,6,"resistances don't stack");});
+  t("defenses limited to a source wait until the source is known",()=>{
+    const c=mk(x=>{x.features.push({name:"Stoneskin-ish",effects:[{t:"resist.slashing",v:1,from:"nonmagical"}]},
+      {name:"Warding",effects:[{t:"resist.all",v:1,from:"spell"}]});});
+    let r=damageAfterDefenses(c,10,"slashing","");eq(r.final,10);eq(r.maybe.length,2,"both listed as might apply");
+    eq(damageAfterDefenses(c,10,"slashing","weapon").final,5,"nonmagical weapon");
+    eq(damageAfterDefenses(c,10,"slashing","magicweapon").final,10,"magic weapon: no");
+    eq(damageAfterDefenses(c,10,"fire","spell").final,5,"all damage from spells");eq(damageAfterDefenses(c,10,"fire","other").final,10);});
+  t("Rage resists bludgeoning, piercing and slashing; typed defenses and text entries",()=>{
+    const c=mk(x=>{x.activeBuffs=["Rage"];x.defenses.custom=[{t:"poison from spells",s:"immune",dt:"poison",from:"spell"},{t:"silvered weapons",s:"vuln"}];});
+    eq(damageAfterDefenses(c,9,"piercing","").final,4);eq(damageAfterDefenses(c,9,"poison","spell").final,0);
+    eq(damageAfterDefenses(c,9,"poison","").text.length,1,"free text shown as a reminder");
+    const m=migrate({name:"x",abilities:{},defenses:{custom:[{t:"a",s:"resist",dt:"FIRE",from:"nope"},{t:"b",s:"weird"},{s:"resist"}]}});
+    eq(JSON.stringify(m.defenses.custom),'[{"t":"a","s":"resist","dt":"fire"}]');});
+  t("damage at 0 HP adds a death-save failure (two on a crit); massive damage kills",()=>{
+    const c=mk(x=>{x.hp={max:20,current:0,temp:0};x.deathSaves={s:1,f:0};});
+    ok(/failure/.test(applyDamage(5)));eq(c.deathSaves.f,1);
+    _nextDmgCrit=true;applyDamage(3);eq(c.deathSaves.f,3,"critical hit: two");
+    const d=mk(x=>{x.hp={max:20,current:5,temp:0};});ok(!/Massive/.test(applyDamage(24)),"5 to 0, 19 left: not massive");
+    eq(d.deathSaves.f,0);
+    const e=mk(x=>{x.hp={max:20,current:5,temp:0};});ok(/Massive/.test(applyDamage(25)),"20 left over");eq(e.deathSaves.f,3);
+    const f=mk(x=>{x.hp={max:20,current:0,temp:0};});applyDamage(20);eq(f.deathSaves.f,3,"at 0 HP: damage ≥ max kills");});
+  t("💥 Damage… applies defenses, goes through the commit, undo restores death saves",()=>{
+    const keepO=openModal,keepC=closeModal;openModal=real.openModal;closeModal=real.closeModal;
+    try{const c=mk(x=>{x.hp={max:20,current:20,temp:0};x.defenses.dmg={fire:"resist"};});
+      damagePrompt();$("#dmgN").value="9";dmgPick("type","fire");ok(/Damage you take/.test($("#dmgOut").innerText));dmgApply();
+      eq(c.hp.current,16,"9 fire halved to 4");
+      c.hp.current=0;c.deathSaves={s:0,f:0};damagePrompt();$("#dmgN").value="2";$("#dmgCrit").checked=true;dmgApply();
+      eq(c.deathSaves.f,2);undoHp();eq(c.deathSaves.f,0,"undo");
+      damagePrompt();$("#dmgN").value="4";$("#dmgSkip").checked=true;dmgApply();eq(c.dontAsk.dmgDetails,true,"don't ask again remembered");
+    }finally{openModal=keepO;closeModal=keepC;real.closeModal();}});
+
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;
@@ -6625,6 +6761,6 @@ function runSelfTests(){
 </script>
 </body>
 </html>
-<!-- Grimoire v37 -->
+<!-- Grimoire v38 -->
 
 
