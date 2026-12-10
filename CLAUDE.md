@@ -72,7 +72,9 @@ A character (see `newCharacter()` for defaults, `migrate()` for every accepted s
 - identity: `id`, `name`, `edition` ("2014"|"2024"), `race`, `background`, `alignment`, `xp`, `color`, `updated`
 - `classes[]`: `{name, subclass, level, subChoice?}` — first entry is the starting class (saves, hit die)
 - `abilities{str…cha}` (base scores; effects add on top via `abl()`), `saveProf{}`, `skills{key: 0|1|2}`, `jack`
-- `hp{max (base, before effects), current, temp}`, `hitDice{die, total, used}`, `deathSaves{s,f}`
+- `hp{mode, max, rolls[], adj, current, temp}`: `mode` "auto" means base max HP = Σ max(1, roll + CON mod) over `rolls[{cls,d,v}]` (one per character level, the first the full die) + `adj`, see `hpBase()`. With "manual", base = `max` (what the player typed; older saves). Effects (`hpmax`) add on top in `maxHP()`.
+- `hitDice{used{d10:n,…}}`: only spent dice are stored. Pools and totals come from class levels via `hitDicePools()`. `deathSaves{s,f}`
+- `houseRules` (lifts the total-level cap), `dontAsk{key: answer}` (per-character "don't ask again"; labels in `DONT_ASK_LABELS`, reset in ⚙️)
 - `ac` + `acMode` ("auto" from equipment | "manual"), `initMisc`, `speed`, `conditions[]`, `exhaustion`, `inspiration`
 - `defenses{dmg{type: "resist"|"immune"|"vuln"}, condimm[], custom[]}`
 - `spellcasting{ability, auto, artUp, slots{1..9: {max,used}}, pact{level,max,used}, spells[]}`

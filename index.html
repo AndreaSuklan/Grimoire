@@ -1025,6 +1025,9 @@ function recoverFrom(how){
   _storeLocked=null;_lockWarned=false;_lastRaw=undefined;
   save();closeModal();showList();
   toast(pd?"↩ Last good copy restored":"Started fresh. The damaged data is kept aside on this device.");}
+/* "Don't ask again" answers live per character in c.dontAsk[key]; ⚙️ lists them with an "Ask again" button. */
+const DONT_ASK_LABELS={hpLevelUp:"Hit points on level-up: always take the average"};
+function resetDontAsk(k){const c=cur();if(!c)return;delete c.dontAsk[k];touch();openSrdManager();toast("The app will ask again");}
 /* ---- homebrew shapes (stored app-wide, also restored from backups): anything else is dropped ---- */
 const _str=(v,d="")=>typeof v==="string"?v:d;
 const _uses=v=>typeof v==="number"&&Number.isFinite(v)?Math.max(0,Math.floor(v)):typeof v==="string"&&v.trim()?v.trim().slice(0,120):0;
@@ -1135,12 +1138,18 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   c.jack=!!c.jack;
   c.hp=_obj(c.hp,{});
   c.hp.max=Math.max(1,+c.hp.max||1);
+  if(c.hp.mode==="auto"){ /* automatic max HP: one hit-die result per character level (+ CON, + adjustment) */
+    c.hp.rolls=_arr(c.hp.rolls,[]).filter(r=>r&&typeof r.cls==="string"&&HIT_DIE_SIZES.includes(r.d))
+      .map(r=>({cls:r.cls,d:r.d,v:Math.max(1,Math.min(dieSize(r.d),Math.floor(+r.v||1)))}));
+    c.hp.adj=Math.floor(+c.hp.adj||0);if(!c.hp.adj)delete c.hp.adj;}
+  else{c.hp.mode="manual";delete c.hp.rolls;delete c.hp.adj;}
   c.hp.current=Number.isFinite(+c.hp.current)?+c.hp.current:c.hp.max;
   c.hp.temp=Math.max(0,+c.hp.temp||0);
-  c.hitDice=_obj(c.hitDice,{});
-  if(!HIT_DIE_SIZES.includes(c.hitDice.die))c.hitDice.die="d8"; /* an odd value would roll NaN hit points */
-  c.hitDice.total=Math.max(1,+c.hitDice.total||1);
-  c.hitDice.used=Math.max(0,Math.min(c.hitDice.total,+c.hitDice.used||0));
+  /* hit dice: one pool per die size; totals always come from the class levels, only the spent dice are stored */
+  {const hd=_obj(c.hitDice,{}),pools=hitDicePools({classes:c.classes,hitDice:{used:{}}});c.hitDice={used:{}};
+   if(hd.used&&typeof hd.used==="object")pools.forEach(p=>{const n=Math.floor(+hd.used[p.die]||0);if(n>0)c.hitDice.used[p.die]=Math.min(p.total,n);});
+   else{let left=Math.max(0,Math.floor(+hd.used||0)); /* pre-v36: one die for the whole character — the old die first, then the largest */
+     pools.slice().sort((a,b)=>(b.die===hd.die)-(a.die===hd.die)).forEach(p=>{const n=Math.min(p.total,left);if(n){c.hitDice.used[p.die]=n;left-=n;}});}}
   c.deathSaves=_obj(c.deathSaves,{});
   c.deathSaves.s=Math.max(0,Math.min(3,+c.deathSaves.s||0));
   c.deathSaves.f=Math.max(0,Math.min(3,+c.deathSaves.f||0));
@@ -1202,6 +1211,8 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
     p.attacks=_arr(p.attacks,[]).filter(a=>a&&a.name);});
   c.plan=_obj(c.plan,{});
   c.encVariant=!!c.encVariant;
+  c.houseRules=!!c.houseRules;if(!c.houseRules)delete c.houseRules;
+  {const da=_obj(c.dontAsk,{});c.dontAsk={};Object.keys(da).forEach(k=>{if(typeof da[k]==="string"||typeof da[k]==="boolean")c.dontAsk[k]=da[k];});}
   if(!(typeof c.color==="string"&&/^#[0-9a-f]{3,8}$/i.test(c.color)))c.color=AVATAR_COLORS[0]; /* it goes into a style attribute */
   c.updated=+c.updated||Date.now();
   /* per-entry upgrades */
@@ -1275,7 +1286,7 @@ function newCharacter(){
     abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},
     saveProf:{str:false,dex:false,con:false,int:false,wis:false,cha:false},
     skills:Object.fromEntries(SKILLS.map(s=>[s[0],0])), jack:false,
-    hp:{max:10,current:10,temp:0}, hitDice:{die:"d10",total:1,used:0},
+    hp:{max:10,current:10,temp:0}, hitDice:{used:{}},
     ac:10, initMisc:0, speed:30,
     deathSaves:{s:0,f:0}, inspiration:false, conditions:[], exhaustion:0,
     defenses:{dmg:{},condimm:[],custom:[]},
@@ -1284,11 +1295,43 @@ function newCharacter(){
     inventory:{items:[],currency:{cp:0,sp:0,ep:0,gp:0,pp:0}},
     features:[], profs:{armor:"",weapons:"",tools:"",languages:""}, notes:"",
     details:{size:"Medium",height:"",weight:"",age:"",eyes:"",hair:"",skin:"",flavor:""},
-    activeBuffs:[], customBuffs:[], concentration:null, journal:[], companions:[], plan:{},
+    activeBuffs:[], customBuffs:[], concentration:null, journal:[], companions:[], plan:{}, dontAsk:{},
     color:AVATAR_COLORS[Math.floor(Math.random()*AVATAR_COLORS.length)], updated:Date.now()};
 }
 function totalLevel(c){return c.classes.reduce((a,k)=>a+(+k.level||0),0)||1;}
 function profBonus(c){return Math.ceil(totalLevel(c)/4)+1;}
+/* ---- hit dice & hit points ---- */
+const dieSize=d=>+String(d).slice(1)||8;
+const hdAvg=d=>Math.floor(dieSize(d)/2)+1; /* the fixed value: d6 4, d8 5, d10 6, d12 7 */
+const classDie=name=>HIT_DIE[name]||"d8";
+/* [{die,total,used}] largest die first; totals from class levels, spent dice clamped to them */
+function hitDicePools(c){const t={};(c.classes||[]).forEach(k=>{const d=classDie(k.name);t[d]=(t[d]||0)+(+k.level||0);});
+  const u=(c.hitDice&&c.hitDice.used)||{};
+  return Object.keys(t).sort((a,b)=>dieSize(b)-dieSize(a)).map(d=>({die:d,total:t[d],used:Math.max(0,Math.min(t[d],Math.floor(+u[d]||0)))}));}
+function hitDiceLeft(c){return hitDicePools(c).reduce((s,p)=>s+p.total-p.used,0);}
+/* Base max HP before effects. Automatic: every level's hit-die result + CON modifier (at least 1 per level, and the
+   current CON counts for every level, RAW) + an adjustment. Manual: the number the player typed. */
+function hpBase(c){
+  if(c.hp.mode!=="auto")return Math.max(1,+c.hp.max||1);
+  const con=amod(c,"con");
+  return Math.max(1,(c.hp.rolls||[]).reduce((s,r)=>s+Math.max(1,r.v+con),0)+(+c.hp.adj||0));}
+/* Make the stored rolls match the class levels: extra ones (levels removed) go, newest first.
+   Returns the levels that still need a hit-die result, in class order: [{cls,d,lv}] */
+function hpGainsNeeded(c){
+  if(c.hp.mode!=="auto")return [];
+  const rolls=c.hp.rolls=c.hp.rolls||[];
+  for(let i=rolls.length-1;i>=0;i--){const r=rolls[i],k=c.classes.find(x=>x.name===r.cls);
+    if(!k||rolls.filter(x=>x.cls===r.cls).length>(+k.level||0))rolls.splice(i,1);}
+  const out=[];
+  c.classes.forEach(k=>{const have=rolls.filter(x=>x.cls===k.name).length;
+    for(let lv=have+1;lv<=(+k.level||0);lv++)out.push({cls:k.name,d:classDie(k.name),lv});});
+  return out;}
+/* levels that have no hit-die result yet (read-only, safe while drawing) */
+function hpLevelsMissing(c){if(c.hp.mode!=="auto")return 0;
+  return c.classes.reduce((n,k)=>n+Math.max(0,(+k.level||0)-(c.hp.rolls||[]).filter(r=>r.cls===k.name).length),0);}
+/* the very first level of a character always takes the maximum of its die */
+function addHpRoll(c,g,v){const first=!c.hp.rolls.length;
+  c.hp.rolls.push({cls:g.cls,d:g.d,v:first?dieSize(g.d):Math.max(1,Math.min(dieSize(g.d),Math.floor(+v||hdAvg(g.d))))});}
 function classStr(c){return c.classes.map(k=>k.name+(k.subclass?" ("+k.subclass+")":"")+" "+k.level).join(" / ");}
 function skillMod(c,key){const [,,ab]=SKILLS.find(s=>s[0]===key);const p=c.skills[key]||0;
   let b=amod(c,ab)+(p>=1?profBonus(c):0)+(p===2?profBonus(c):0);
@@ -1640,7 +1683,7 @@ function diceDetail(c,target,ctx){
 function bonusFor(c,target,ctx){return bonusDetail(c,target,ctx).reduce((s,b)=>s+b.v,0);}
 function abl(c,a){return c.abilities[a]+bonusFor(c,"abl."+a);}
 function amod(c,a){return mod(abl(c,a));}
-function maxHP(c){return Math.max(1,(+c.hp.max||1)+bonusFor(c,"hpmax"));}
+function maxHP(c){return Math.max(1,hpBase(c)+bonusFor(c,"hpmax"));}
 function initMod(c){return amod(c,"dex")+(+c.initMisc||0)+bonusFor(c,"init");}
 function speedVal(c){return Math.max(0,(+c.speed||0)+bonusFor(c,"speed"));}
 function spellDC(c){return 8+profBonus(c)+amod(c,c.spellcasting.ability)+bonusFor(c,"spell.dc");}
@@ -1854,11 +1897,72 @@ function explainAttack(i,lvl,cast){const c=cur();const a=c.attacks[i];if(!a)retu
     ${fu&&cast!=="use"?`<button class="btn" onclick="useFeature(${fi})">✨ Use</button>`:""}</div>
    ${hi>=0?healSection(c,hi,plan.lvl||undefined):""}
    <p class="dim" style="margin-top:10px">Bonuses come from features, feats, equipped items and active effects (Main). Only what applies right now is listed.</p>`);}
-function explainHP(){const c=cur();
-  const rows=[["Base max HP",+c.hp.max||1]];
+function explainHP(){const c=cur();const auto=c.hp.mode==="auto";const rows=[];
+  if(auto){const con=amod(c,"con");
+    c.classes.forEach(k=>{const rs=(c.hp.rolls||[]).filter(r=>r.cls===k.name);if(!rs.length)return;
+      rows.push([esc(k.name)+" "+rs.length+" × "+classDie(k.name)+' <span class="dim">('+rs.map(r=>r.v).join(", ")+")</span>",rs.reduce((s2,r)=>s2+r.v,0)]);});
+    const n=(c.hp.rolls||[]).length;
+    if(n&&con)rows.push(["CON "+fmt(con)+" × "+n+" level"+(n>1?"s":"")+(con<0?' <span class="dim">(at least 1 HP per level)</span>':""),
+      (c.hp.rolls||[]).reduce((s2,r)=>s2+Math.max(1,r.v+con),0)-(c.hp.rolls||[]).reduce((s2,r)=>s2+r.v,0)]);
+    if(c.hp.adj)rows.push(["Adjustment",c.hp.adj]);}
+  else rows.push(["Base max HP (typed)",+c.hp.max||1]);
   bonusDetail(c,"hpmax").forEach(b=>rows.push([esc(b.src),b.v]));
-  explainModal("Hit points",rows,maxHP(c),`
-   <div class="spacer"></div><label>Base max HP</label><input type="number" value="${+c.hp.max||1}" onchange="cur().hp.max=Math.max(1,+this.value||1);cur().hp.current=Math.min(cur().hp.current,maxHP(cur()));touch();renderTab()">`);}
+  const missing=hpGainsNeeded(c);
+  explainModal("Hit points",rows,maxHP(c),auto?`
+   ${missing.length?`<p class="warn">⚠️ ${missing.length} level${missing.length>1?"s have":" has"} no hit points yet.</p><button class="btn" style="width:100%;margin-bottom:8px" onclick="hpGainModal()">❤️ Add hit points for ${missing.length} level${missing.length>1?"s":""}</button>`:""}
+   <p class="dim">Calculated from your levels: the first level takes the full hit die, each later level its roll or the fixed average, plus your Constitution modifier for every level.</p>
+   <div class="row"><button class="btn ghost small" onclick="hpRollsEditor()">✏️ Edit rolls</button>
+    <button class="btn ghost small" onclick="hpSetMode('manual')">Type max HP myself</button></div>`:`
+   <div class="spacer"></div><label>Base max HP</label><input type="number" value="${+c.hp.max||1}" onchange="cur().hp.max=Math.max(1,+this.value||1);cur().hp.current=Math.min(cur().hp.current,maxHP(cur()));touch();renderTab()">
+   <div class="spacer"></div><button class="btn ghost small" onclick="hpSetMode('auto')">🧮 Calculate from my levels</button>
+   <p class="dim">Automatic HP adds hit points when you level up and follows Constitution changes. Your current maximum is kept: any difference becomes an adjustment you can edit.</p>`);}
+/* manual ↔ automatic. Going automatic keeps today's maximum: the gap to the calculated value becomes the adjustment. */
+function hpSetMode(m){const c=cur();const before=hpBase(c);
+  if(m==="auto"){c.hp.mode="auto";c.hp.rolls=[];delete c.hp.adj;
+    hpGainsNeeded(c).forEach(g=>addHpRoll(c,g,hdAvg(g.d)));
+    const gap=before-hpBase(c);if(gap)c.hp.adj=gap;
+    toast("🧮 Max HP is now calculated from your levels"+(gap?" (adjustment "+fmt(gap)+" keeps it at "+before+")":""),5000);}
+  else{c.hp.max=before;c.hp.mode="manual";delete c.hp.rolls;delete c.hp.adj;toast("Max HP is typed by you now");}
+  touch();renderTab();explainHP();}
+function hpRollsEditor(){const c=cur();
+  openModal(`<h2>Hit point rolls ${XBTN}</h2><p class="dim">One result per level, before Constitution. Your first level always takes the full die.</p>
+   ${(c.hp.rolls||[]).map((r,i)=>`<div class="row" style="align-items:center;margin-bottom:6px"><div style="flex:1">${i+1}. ${esc(r.cls)} <span class="dim">${r.d}</span></div>
+     <input class="hpRoll" data-i="${i}" type="number" min="1" max="${dieSize(r.d)}" value="${r.v}" style="max-width:80px" ${i===0?"disabled":""}></div>`).join("")}
+   <label>Adjustment (anything else that changes your max HP)</label><input id="hpAdj" type="number" value="${+c.hp.adj||0}">
+   <div class="spacer"></div><button class="btn" style="width:100%" onclick="saveHpRolls()">Save</button>`);}
+function saveHpRolls(){const c=cur();const before=maxHP(c);
+  $$(".hpRoll").forEach(el=>{const r=c.hp.rolls[+el.dataset.i];if(!r||+el.dataset.i===0)return;
+    r.v=Math.max(1,Math.min(dieSize(r.d),Math.floor(+el.value||hdAvg(r.d))));});
+  c.hp.adj=Math.floor(+$("#hpAdj").value||0);if(!c.hp.adj)delete c.hp.adj;
+  c.hp.current=Math.min(maxHP(c),c.hp.current+Math.max(0,maxHP(c)-before));
+  touch();closeModal();renderTab();}
+/* New levels need hit points: the fixed average is pre-filled, 🎲 rolls one, and "don't ask again" makes the
+   average automatic for this character (reset in ⚙️). */
+function hpGainModal(){const c=cur();const gains=hpGainsNeeded(c);if(!gains.length){qNext();return;}
+  if(!c.hp.rolls.length)addHpRoll(c,gains.shift(),0); /* level 1: full die, nothing to ask */
+  if(!gains.length){touch();qNext();return;}
+  const con=amod(c,"con");
+  openModal(`<h2>❤️ Hit points for new levels</h2>
+   <p class="dim">Pre-filled with the fixed average. Tap 🎲 to roll instead. Your Constitution modifier (${fmt(con)}) is added to each level.</p>
+   ${gains.map((g,i)=>`<div class="row" style="align-items:center;margin-bottom:6px"><div style="flex:1">${esc(g.cls)} level ${g.lv} <span class="dim">${g.d}</span></div>
+     <input class="hpGain" data-i="${i}" type="number" min="1" max="${dieSize(g.d)}" value="${hdAvg(g.d)}" style="max-width:80px">
+     <button class="iconbtn" style="flex:none" onclick="this.previousElementSibling.value=rollDie(${dieSize(g.d)})">🎲</button></div>`).join("")}
+   <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin-top:8px"><input type="checkbox" id="hpAlwaysAvg"> Always take the average for this character (don't ask again)</label>
+   <div class="spacer"></div><div class="row"><button class="btn" onclick="hpGainApply()">Add hit points</button><button class="btn ghost" onclick="qNext()">Later</button></div>`);}
+function hpGainApply(){const c=cur();const gains=hpGainsNeeded(c);const before=maxHP(c);
+  const vals=$$(".hpGain").map(el=>+el.value);
+  gains.forEach((g,i)=>addHpRoll(c,g,vals[i]));
+  if($("#hpAlwaysAvg")&&$("#hpAlwaysAvg").checked)(c.dontAsk=c.dontAsk||{}).hpLevelUp="avg";
+  c.hp.current=Math.max(0,c.hp.current+Math.max(0,maxHP(c)-before));
+  touch();toast("❤️ Max HP "+before+" → "+maxHP(c));qNext();}
+/* after any level change: average automatically when the player said so, otherwise queue the prompt */
+function queueHpGains(c){
+  if(c.hp.mode!=="auto")return;
+  const gains=hpGainsNeeded(c);if(!gains.length)return;
+  if(!c.hp.rolls.length)addHpRoll(c,gains.shift(),0);
+  if(gains.length&&(c.dontAsk||{}).hpLevelUp==="avg"){const before=maxHP(c);gains.forEach(g=>addHpRoll(c,g,hdAvg(g.d)));
+    c.hp.current+=Math.max(0,maxHP(c)-before);toast("❤️ Max HP "+before+" → "+maxHP(c)+" (average, as you chose)");}
+  else if(gains.length)qPush(hpGainModal);}
 /* ---- effects editor (shared by features & items) ---- */
 function fxOptions(sel){return EFFECT_GROUPS.map(([g,list])=>`<optgroup label="${g}">${list.map(([t,l])=>`<option value="${t}" ${t===sel?"selected":""}>${l}</option>`).join("")}</optgroup>`).join("");}
 /* Fields the editor has no input for (ab, ed, when…) ride along in data-x so saving a feature never strips them. */
@@ -2235,8 +2339,6 @@ function applyClassBasics(c){ // saves, hit die, profs — from lib if present, 
   const base=findBaseClass(c.edition,main.name);
   const saves=(base&&base.saves.length?base.saves:SAVE_PROFS[main.name])||[];
   ABILITIES.forEach(a=>c.saveProf[a]=saves.includes(a));
-  c.hitDice.die=(base&&base.hitDice)||HIT_DIE[main.name]||"d8";
-  c.hitDice.total=totalLevel(c);
   const p=CLASS_PROFS[main.name];if(p){c.profs.armor=p.armor;c.profs.weapons=p.weapons;if(p.tools)c.profs.tools=p.tools;}}
 function autoSlotsFromClasses(c){ // returns true if it set anything
   const single=c.classes.length===1;let cl=0,wl=0;
@@ -2303,7 +2405,10 @@ function nwCreate(){
   applyClassBasics(c);
   autoSlotsFromClasses(c);
   syncClassFeatures(c);
+  c.hp.mode="auto";c.hp.rolls=[];
   db.characters.push(c);db.currentId=c.id;
+  queueHpGains(c); /* level 1 takes the full die; higher starting levels ask (or average) */
+  c.hp.current=maxHP(c);
   applyRace(c); /* race & background choice prompts join the level-up queue */
   applyBackground(c);
   save();
@@ -2363,7 +2468,8 @@ function editIdentity(){const c=cur();
    <div id="classRows">${c.classes.map((k,i)=>classRow(k,i)).join("")}</div>
    <datalist id="subclassList">${CLASSES.filter(x=>x!=="Other").flatMap(cl=>subclassOptions(c.edition,cl)).map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
    <button class="btn ghost small" onclick="addClassRow()">＋ Add class</button>
-   <hr><button class="btn" style="width:100%" onclick="saveIdentity()">Save</button>`);}
+   <hr><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px"><input type="checkbox" id="edHouse" ${c.houseRules?"checked":""}> 🎲 House rules: allow going past the rules' limits (total level above 20, ability scores above 20)</label>
+   <div class="spacer"></div><button class="btn" style="width:100%" onclick="saveIdentity()">Save</button>`);}
 function classRow(k,i){return `<div data-cls="${i}" style="margin-bottom:8px"><div class="row">
   <select class="clsName" onchange="refreshSubChoice(this)">${CLASSES.map(n=>`<option ${n===k.name?"selected":""}>${n}</option>`).join("")}</select>
   <input class="clsSub" placeholder="Subclass" list="subclassList" value="${esc(k.subclass||"")}" oninput="refreshSubChoice(this)">
@@ -2378,7 +2484,17 @@ function refreshSubChoice(el){const row=el.closest("[data-cls]");if(!row)return;
   const ed=($("#edEdition")||{}).value||(cur()||{}).edition;const old=row.querySelector(".clsChoice");
   row.querySelector(".clsChoiceWrap").innerHTML=subChoiceHtml(ed,row.querySelector(".clsName").value,row.querySelector(".clsSub").value,old?old.value:"");}
 function addClassRow(){$("#classRows").insertAdjacentHTML("beforeend",classRow({name:"Wizard",subclass:"",level:1},uid()));}
+/* What the rules make impossible is refused here (the dialog stays open); house rules can lift the level cap. */
+function identityProblem(classes,house){
+  const seen=new Set();for(const k of classes){if(seen.has(k.name))return k.name+" appears twice — use one row with the total level.";seen.add(k.name);}
+  const tot=classes.reduce((a,k)=>a+k.level,0);
+  if(tot>20&&!house)return "Total level "+tot+" is above 20. Lower a class, or tick House rules to allow it.";
+  return "";}
 function saveIdentity(){const c=cur();
+  const rows0=$$("#classRows [data-cls]").map(r=>({name:r.querySelector(".clsName").value,level:Math.min(20,Math.max(1,+r.querySelector(".clsLv").value||1))}));
+  const house=!!($("#edHouse")&&$("#edHouse").checked);
+  const problem=identityProblem(rows0,house);if(problem){toast("⚠️ "+esc(problem),6000);return;}
+  c.houseRules=house||undefined;
   const prev={levels:Object.fromEntries(c.classes.map(k=>[k.name,+k.level||0])),maxLv:maxSlotLv(c)};
   const prevRace=c.race,prevBg=c.background;
   c.name=$("#edName").value.trim()||"Unnamed";c.race=$("#edRace").value.trim();
@@ -2391,15 +2507,12 @@ function saveIdentity(){const c=cur();
     if(ch&&opts&&opts.options.includes(ch.value))k.subChoice=ch.value; /* only a valid option for this subclass is kept */
     return k;});
   if(!c.classes.length)c.classes=[{name:"Fighter",subclass:"",level:1}];
-  const main=c.classes[0];
-  const base=findBaseClass(c.edition,main.name);
-  c.hitDice.die=(base&&base.hitDice)||HIT_DIE[main.name]||c.hitDice.die;
-  c.hitDice.total=totalLevel(c);
   if(c.spellcasting.auto!==false)autoSlotsFromClasses(c);
   syncClassFeaturesUI(c,false);
   const rAdded=applyRace(c,prevRace);
   const bAdded=applyBackground(c,prevBg);
   if(rAdded||bAdded)toast("🧬 "+(rAdded?rAdded+" racial trait"+(rAdded>1?"s":""):"")+(rAdded&&bAdded?" + ":"")+(bAdded?"background":"")+" applied");
+  queueHpGains(c); /* levels removed drop their rolls; new ones ask for hit points */
   touch();closeModal();renderTab();
   checkLevelUpChoices(c,prev);}
 
@@ -2438,7 +2551,7 @@ function renderMain(){const c=cur();const pb=profBonus(c);
 
   <div class="card">
     <div class="section-head"><h2 style="margin:0">Hit Points</h2>
-      <button class="pill" onclick="explainHP()">Edit ⓘ</button></div>
+      <button class="pill" onclick="explainHP()">${hpLevelsMissing(c)?`<span class="warn">⚠️ ${hpLevelsMissing(c)} level${hpLevelsMissing(c)>1?"s":""} without HP</span>`:"Edit ⓘ"}</button></div>
     <div class="hp-wrap">
       <button class="stepbtn" onclick="tallyHp('c',-1)">−</button>
       <div style="flex:1">
@@ -2464,8 +2577,8 @@ function renderMain(){const c=cur();const pb=profBonus(c);
 
   <div class="card">
     <div class="section-head"><h2 style="margin:0">Hit Dice & Rest</h2>
-      <span class="dim">${c.hitDice.total-c.hitDice.used}/${c.hitDice.total} ${c.hitDice.die}</span></div>
-    <div class="pips">${Array.from({length:c.hitDice.total},(_,i)=>`<div class="pip ${i<c.hitDice.used?"used":"full"}" onclick="toggleHitDie(${i})"></div>`).join("")}</div>
+      <span class="dim">${hitDicePools(c).map(p=>(p.total-p.used)+"/"+p.total+" "+p.die).join(" · ")}</span></div>
+    ${hitDicePools(c).map(p=>`<div class="pips">${hitDicePools(c).length>1?`<span class="dim" style="min-width:34px">${p.die}</span>`:""}${Array.from({length:p.total},(_,i)=>`<div class="pip ${i<p.used?"used":"full"}" onclick="toggleHitDie('${p.die}',${i})"></div>`).join("")}</div>`).join("")}
     <div class="row" style="margin-top:12px">
       <button class="btn ghost" onclick="spendHitDie()">🎲 Spend hit die</button>
       <button class="btn ghost" onclick="shortRest()">🌙 Short rest</button>
@@ -3305,12 +3418,21 @@ function cycleDef(t){const d=cur().defenses;
 function toggleCondImm(cd){const d=cur().defenses;
   d.condimm.includes(cd)?d.condimm=d.condimm.filter(x=>x!==cd):d.condimm.push(cd);
   touch();editDefenses();}
-function toggleHitDie(i){const c=cur();c.hitDice.used=i<c.hitDice.used?i:i+1;touch();renderTab();}
-function spendHitDie(){const c=cur();
-  if(c.hitDice.used>=c.hitDice.total){toast("No hit dice left");return;}
-  const die=+c.hitDice.die.slice(1);const r=rollDie(die);const heal=Math.max(1,r+amod(c,"con"));
-  c.hitDice.used++;c.hp.current=Math.min(maxHP(c),c.hp.current+heal);touch();renderTab();
-  toast(`<b>Hit die</b><div class="big">+${heal} HP</div><div class="dim">${c.hitDice.die}: ${r} ${fmt(amod(c,"con"))} CON</div>`,4000);}
+function toggleHitDie(die,i){const c=cur();const p=hitDicePools(c).find(x=>x.die===die);if(!p)return;
+  c.hitDice.used[die]=i<p.used?i:i+1;touch();renderTab();}
+/* Spend a hit die: with several sizes (multiclass) you pick which one. */
+function spendHitDie(die){const c=cur();
+  const avail=hitDicePools(c).filter(p=>p.used<p.total);
+  if(!avail.length){toast("No hit dice left");return;}
+  if(!die&&avail.length>1){openModal(`<h2>🎲 Spend which hit die? ${XBTN}</h2>${avail.map(p=>`<button class="btn ghost" style="width:100%;margin-bottom:6px" onclick="closeModal();spendHitDie('${p.die}')">${p.die} <span class="dim">· ${p.total-p.used} left · average ${hdAvg(p.die)} ${fmt(amod(c,"con"))}</span></button>`).join("")}`);return;}
+  const p=die?avail.find(x=>x.die===die):avail[0];if(!p){toast("No "+esc(die)+" left");return;}
+  const r=rollDie(dieSize(p.die));const heal=Math.max(1,r+amod(c,"con"));
+  c.hitDice.used[p.die]=p.used+1;c.hp.current=Math.min(maxHP(c),c.hp.current+heal);touch();renderTab();
+  toast(`<b>Hit die</b><div class="big">+${heal} HP</div><div class="dim">${p.die}: ${r} ${fmt(amod(c,"con"))} CON</div>`,4000);}
+/* Long rest: 2024 gives back every spent hit die; 2014 half your total (at least one), largest dice first. */
+function regainHitDice(c){const pools=hitDicePools(c);
+  let back=c.edition==="2024"?Infinity:Math.max(1,Math.floor(pools.reduce((s2,p)=>s2+p.total,0)/2));
+  pools.forEach(p=>{const n=Math.min(p.used,back);back-=n;c.hitDice.used[p.die]=p.used-n;if(!c.hitDice.used[p.die])delete c.hitDice.used[p.die];});}
 function shortRest(){const c=cur();
   if(c.spellcasting.pact.max>0){c.spellcasting.pact.used=0;}
   let n=0;c.features.forEach(f=>{if(!f.uses)return;const mx=maxUses(c,f);
@@ -3319,11 +3441,11 @@ function shortRest(){const c=cur();
   c.spellcasting.spells.forEach(s=>{if(s.uses&&s.recharge==="short"&&(s.usesLeft??s.uses)<s.uses){s.usesLeft=+s.uses;n++;}});
   const cr=celestialResilience(c);
   touch();renderTab();toast("🌙 Short rest — pact slots"+(n?" and "+n+" feature"+(n>1?"s":""):"")+" restored. Spend hit dice to heal."+(cr?" ☀️ "+cr+" temp HP (Celestial Resilience).":""));}
-function longRest(){if(!confirm("Take a long rest? Restores HP, spell slots and half your hit dice."))return;
+function longRest(){if(!confirm("Take a long rest? Restores HP, spell slots and "+(((cur()||{}).edition==="2024")?"all":"half")+" your hit dice."))return;
   const c=cur();c.hp.current=maxHP(c);c.hp.temp=0;
   for(let l=1;l<=9;l++)c.spellcasting.slots[l].used=0;
   c.spellcasting.pact.used=0;
-  c.hitDice.used=Math.max(0,c.hitDice.used-Math.max(1,Math.floor(c.hitDice.total/2)));
+  regainHitDice(c);
   c.deathSaves={s:0,f:0};c.exhaustion=Math.max(0,c.exhaustion-1);
   c.features.forEach(f=>{if(f.uses)f.usesLeft=maxUses(c,f);});
   c.spellcasting.spells.forEach(s=>{if(s.uses)s.usesLeft=+s.uses;}); /* incl. 🌅 dawn & 🌙 */
@@ -4687,6 +4809,9 @@ function openSrdManager(){const {sp14,sp24,it,cl14,cl24}=srdCounts();
      <button class="btn danger small" onclick="deleteAllDataModal()">🗑️ Delete all app data</button>
    </div>
    ${db.broken&&db.broken.length?`<p class="warn">⚠️ ${db.broken.length} character(s) couldn't be read and are kept aside; they are included in backups.</p>`:""}
+   ${cur()&&Object.keys(cur().dontAsk||{}).length?`<hr><h3>🔁 Remembered answers — ${esc(cur().name)}</h3>
+   <p class="dim">Questions you told the app not to ask again for this character.</p>
+   ${Object.keys(cur().dontAsk).map(k=>`<div class="row" style="align-items:center;margin-bottom:6px"><div style="flex:1">${esc(DONT_ASK_LABELS[k]||k)}</div><button class="btn ghost small" style="flex:none" onclick="resetDontAsk('${jstr(k)}')">Ask again</button></div>`).join("")}`:""}
    <hr><h3>📖 Reference links</h3>
    <p class="dim">Non-SRD spells and subclass features get a small 📖 link to look up the official text.</p>
    <select onchange="db.refSite=this.value;save();if(cur())renderTab()"><option value="5etools" ${refSite()==="5etools"?"selected":""}>5etools</option><option value="ddb" ${refSite()==="ddb"?"selected":""}>D&amp;D Beyond</option></select>
@@ -5012,13 +5137,13 @@ function runSelfTests(){
   /* ---- rests ---- */
   t("long rest restores HP, slots, uses and half the hit dice",()=>{
     const c=mk(x=>{x.classes=[{name:"Wizard",subclass:"",level:5}];x.hp={max:30,current:4,temp:7};
-      x.hitDice={die:"d6",total:5,used:5};
+      x.hitDice={used:{d6:5}};
       x.features.push({name:"Arcane Recovery",uses:1,recharge:"long",usesLeft:0,effects:[]});
       x.activeBuffs=["Bless"];x.concentration="Bless";});
     autoSlotsFromClasses(c);c.spellcasting.slots[1].used=4;
     longRest();
     eq(c.hp.current,30);eq(c.hp.temp,0);eq(c.spellcasting.slots[1].used,0);
-    eq(c.hitDice.used,3,"regain half the total");
+    eq(hitDicePools(c)[0].used,3,"regain half the total");
     eq(c.features[0].usesLeft,1);
     eq(c.concentration,null);eq(c.activeBuffs.length,0);});
   t("short rest restores pact slots and short-rest features only",()=>{
@@ -6266,7 +6391,7 @@ function runSelfTests(){
       attacks:[{name:"Sword",kind:"melee",mastery:"<img src=x onerror=alert(1)>"},{name:"Axe",kind:"melee",mastery:"Topple"}],
       customBuffs:[{name:"B",ic:"<img src=x>",fx:[]},{name:"C",ic:"🔥",fx:[]}],
       inventory:{items:[{name:"Longsword",cat:"Weapon",weapon:{dmg:"1d8",mastery:"<b>"}}]}});
-    eq(c.color,AVATAR_COLORS[0]);eq(c.hitDice.die,"d8");eq(c.attacks[0].mastery,undefined);eq(c.attacks[1].mastery,"Topple");
+    eq(c.color,AVATAR_COLORS[0]);eq(hitDicePools(c)[0].die,"d10","dice come from the class");eq(c.attacks[0].mastery,undefined);eq(c.attacks[1].mastery,"Topple");
     eq(c.customBuffs[0].ic,"🔆");eq(c.customBuffs[1].ic,"🔥");eq(c.inventory.items[0].weapon.mastery,undefined);
     eq(migrate({name:"Ok",abilities:{},color:"#5dc98a"}).color,"#5dc98a","a real colour stays");});
   t("homebrew from storage or backups is reshaped: feats can't inject, broken entries go",()=>{
@@ -6316,6 +6441,41 @@ function runSelfTests(){
       restoreBackupModal(bk);applyRestore(true);eq(db.characters.length,2);eq(db.customFeats.length,2);
     }finally{showList=keep;}});
 
+  /* ---- levels, hit points, hit dice (v36) ---- */
+  t("hit dice: one pool per die size, totals from class levels",()=>{const c=mk(x=>{x.classes=[{name:"Fighter",subclass:"",level:5},{name:"Wizard",subclass:"",level:3}];});
+    eq(JSON.stringify(hitDicePools(c)),'[{"die":"d10","total":5,"used":0},{"die":"d6","total":3,"used":0}]');
+    spendHitDie("d6");eq(hitDicePools(c)[1].used,1);eq(hitDiceLeft(c),7);
+    c.classes[1].level=1;c.hitDice.used.d6=3;eq(hitDicePools(c)[1].used,1,"spent dice never exceed the pool");});
+  t("hit dice: old single-die saves migrate (old die first, then the largest)",()=>{
+    const c=migrate({name:"Old",abilities:{},classes:[{name:"Fighter",level:5},{name:"Wizard",level:5}],hitDice:{die:"d6",total:10,used:7}});
+    eq(c.hitDice.used.d6,5);eq(c.hitDice.used.d10,2);});
+  t("long rest: 2014 regains half the hit dice (largest first), 2024 all of them",()=>{
+    let c=mk(x=>{x.classes=[{name:"Fighter",subclass:"",level:3},{name:"Wizard",subclass:"",level:3}];x.hitDice={used:{d10:3,d6:3}};});
+    longRest();eq(c.hitDice.used.d10,undefined,"3 back: all d10 first");eq(c.hitDice.used.d6,3);
+    c=mk(x=>{x.edition="2024";x.classes=[{name:"Fighter",subclass:"",level:3},{name:"Wizard",subclass:"",level:3}];x.hitDice={used:{d10:3,d6:3}};});
+    longRest();eq(hitDiceLeft(c),6,"2024: every die back");});
+  t("automatic HP: full die at level 1, average or roll later, CON on every level",()=>{
+    const c=mk(x=>{x.classes=[{name:"Fighter",subclass:"",level:1}];x.abilities.con=14;x.hp={mode:"auto",rolls:[],current:1,temp:0,max:1};});
+    queueHpGains(c);eq(maxHP(c),12,"10 + 2");
+    c.dontAsk.hpLevelUp="avg";c.classes[0].level=3;queueHpGains(c);eq(maxHP(c),12+8+8,"6+2 per level");
+    c.abilities.con=16;eq(maxHP(c),10+6+6+9,"CON change counts for every level");
+    c.abilities.con=1;eq(maxHP(c),5+1+1,"at least 1 HP per level (CON −5)");c.abilities.con=14;
+    c.classes[0].level=2;hpGainsNeeded(c);eq(c.hp.rolls.length,2,"a removed level drops its roll");});
+  t("automatic HP: new levels without 'don't ask' are queued, nothing guessed",()=>{
+    const c=mk(x=>{x.classes=[{name:"Wizard",subclass:"",level:1}];x.hp={mode:"auto",rolls:[{cls:"Wizard",d:"d6",v:6}],current:6,temp:0,max:1};});
+    c.classes.push({name:"Cleric",subclass:"",level:2});queueHpGains(c);
+    eq(c.hp.rolls.length,1,"waits for the player");eq(JSON.stringify(hpGainsNeeded(c).map(g=>g.cls+g.lv+g.d)),'["Cleric1d8","Cleric2d8"]');
+    while(_mq.length)_mq.shift();});
+  t("automatic HP: switching from typed HP keeps today's maximum",()=>{
+    const c=mk(x=>{x.classes=[{name:"Paladin",subclass:"",level:4}];x.abilities.con=12;x.hp={max:37,current:37,temp:0};});
+    hpSetMode("auto");eq(c.hp.mode,"auto");eq(maxHP(c),37);eq(c.hp.adj,37-(10+1+3*(6+1)));
+    hpSetMode("manual");eq(c.hp.max,37);eq(c.hp.rolls,undefined);});
+  t("level editor refuses duplicate classes and totals above 20 unless house rules",()=>{
+    ok(identityProblem([{name:"Wizard",level:3},{name:"Wizard",level:2}],false));
+    ok(identityProblem([{name:"Fighter",level:20},{name:"Wizard",level:1}],false));
+    eq(identityProblem([{name:"Fighter",level:20},{name:"Wizard",level:1}],true),"");
+    eq(identityProblem([{name:"Fighter",level:15},{name:"Wizard",level:5}],false),"");});
+
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;
@@ -6353,6 +6513,6 @@ function runSelfTests(){
 </script>
 </body>
 </html>
-<!-- Grimoire v35 -->
+<!-- Grimoire v36 -->
 
 

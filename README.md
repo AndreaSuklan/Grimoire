@@ -56,6 +56,14 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v36 — hit points and hit dice follow your levels
+
+- **Max HP is calculated.** New characters start with the full hit die + CON. Every new level asks for its hit points, pre-filled with the fixed average (🎲 rolls instead). Tick "don't ask again" to always take the average. Constitution changes count for every level, and each level gives at least 1 HP. Tap the HP card's ⓘ to see the sum, edit rolls or add an adjustment.
+- **Existing characters keep their typed max HP.** In the HP ⓘ, tap 🧮 "Calculate from my levels" to switch. Your current maximum is kept (the difference becomes an adjustment), and future levels add HP by themselves.
+- **One hit-die pool per die size.** A Fighter 5 / Wizard 3 has 5 d10 and 3 d6. "Spend hit die" asks which one. The long rest gives back half your hit dice in 2014 (largest first) and all of them in 2024.
+- **The level editor refuses impossible classes:** the same class on two rows, or a total level above 20. Tick 🎲 House rules in the editor to allow going past 20.
+- **🔁 Remembered answers** (⚙️, with a character open) lists the questions you told the app not to ask again, each with an "Ask again" button.
+
 ### New in v35 — your data is safer
 
 - **Damaged saves are never overwritten.** If the stored data can't be read, Grimoire doesn't load it and doesn't save over it. A dialog lets you download it, go back to the last good copy (taken every time the app starts), or start fresh with the damaged data kept aside.
