@@ -1,0 +1,11 @@
+{
+  "name": "grimoire",
+  "private": true,
+  "description": "Dev tooling only. The app itself has no dependencies and no build step.",
+  "scripts": {
+    "test": "node tests/run-selftests.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}
