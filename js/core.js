@@ -89,6 +89,9 @@ function subclassOfFeature(c,f){if(!c||!f||!f.cls)return null;
   return f.ph||(sub&&(sub.features||[]).some(x=>x.name===nm))?k:null;}
 /* Link for a feature that comes from a non-SRD subclass */
 function featureRefUrl(c,f){if(f&&f.invRef)return invRefUrl(invByRef(f.invRef));
+  if(f&&f.source==="race")return originRefUrl("race",raceOf(c));
+  if(f&&f.source==="background")return originRefUrl("background",backgroundOf(c));
+  if(f&&f.source==="feat")return originRefUrl("feat",featByRef(f.featRef)||featByName(f.name,c&&c.edition));
   const k=subclassOfFeature(c,f);return k?subclassRefUrl(c.edition,f.cls,k.subclass):null;}
 /* Eldritch Invocations and Pact Boons: a stable reference "Name|BOOK" (the same name exists in several books) */
 function invRefOf(x){return x?x.name+"|"+x.book:"";}
@@ -140,14 +143,14 @@ function spellBook(c,s){const k=String((s&&s.name)||"").trim().toLowerCase(),ed=
 function raceBook(r){return r?bookRef(r.book,r.srd):null;}
 function backgroundBook(b){return b?bookRef(b.book,b.srd):null;}
 function featBook(f,ed){return f?bookRef(ed==="2024"&&f.book24||f.book,ed==="2024"&&f.srd24!==undefined?f.srd24:f.srd):null;}
-function featByName(name,ed){const all=[...FEATS,...(db.customFeats||[])];
-  return all.find(x=>x.name===name&&(x.ed==="any"||x.ed===ed))||all.find(x=>x.name===name)||null;}
+function featByName(name,ed){const all=allFeats();
+  return all.find(x=>x.name===name&&(x.ed==="any"||x.ed===ed)&&!x.old)||all.find(x=>x.name===name&&(x.ed==="any"||x.ed===ed))||all.find(x=>x.name===name)||null;}
 function itemBook(it){return it?bookRef(/^magic/i.test(it.cat||"")?"DMG":"PHB",true):null;}
 /* Where a feature on the sheet comes from: its race, background, feat, class or subclass */
 function featureBook(c,f){if(!c||!f)return null;const ed=c.edition||"2014";
-  if(f.source==="race")return raceBook(findRace(c.race));
-  if(f.source==="background")return backgroundBook(findBackground(c.background));
-  if(f.source==="feat")return featBook(featByName(f.name,ed),ed);
+  if(f.source==="race")return raceBook(raceOf(c));
+  if(f.source==="background")return backgroundBook(backgroundOf(c));
+  if(f.source==="feat")return featBook(featByRef(f.featRef)||featByName(f.name,ed),ed);
   if(f.invRef){const x=invByRef(f.invRef);return x?bookRef(x.book,x.srd):null;}
   if(f.cls){const k=subclassOfFeature(c,f);return k?subclassBook(ed,k.name,k.subclass):classBook(ed,f.cls);}
   return null;}
@@ -189,11 +192,54 @@ function spellReasonTag(why,cls){
   if(why==="expanded")return '<span class="tag" style="color:var(--gold);border-color:var(--gold)">☀️ patron</span>';
   return "";}
 function allRaces(){return [...RACES,...(db.customRaces||[])];}
-function findRace(name){const n=String(name||"").toLowerCase().trim();if(!n)return null;
-  const L=allRaces();
-  return L.find(r=>r.name.toLowerCase()===n)
-    ||L.find(r=>r.name.toLowerCase().replace(/\s*\(.*\)/,"")===n)
-    ||L.find(r=>r.name.toLowerCase().includes(n))||null;}
+/* Races, backgrounds and feats have a stable id "name|book" (the same name is in several books and both editions).
+   A character keeps raceId / backgroundId; a feat feature keeps featRef. A typed or older name is matched exactly,
+   never by a part of it, in the character's edition only (the list offers the other one): a book in My books first,
+   then the current printing. */
+function originId(x){return x?x.name+"|"+(x.book||"custom"):"";}
+function originByName(list,name,ed){const n=String(name||"").toLowerCase().trim();if(!n)return null;
+  const rank=x=>(bookOn(bookRef(x.book,x.srd))?0:2)+(x.old?1:0);
+  return list.filter(x=>String(x.name).toLowerCase()===n&&(!ed||!x.ed||x.ed==="any"||x.ed===ed)) /* the other edition only from the list */
+    .sort((a,b)=>rank(a)-rank(b))[0]||null;}
+function findRace(name,ed){return originByName(allRaces(),name,ed);}
+function raceById(id){return id?allRaces().find(r=>originId(r)===id)||null:null;}
+function raceOf(c){return c?raceById(c.raceId)||findRace(c.race,c.edition):null;}
+function bgById(id){return id?BACKGROUNDS.find(b=>originId(b)===id)||null:null;}
+function backgroundOf(c){return c?bgById(c.backgroundId)||findBackground(c.background,c.edition):null;}
+function allFeats(){return [...FEATS,...(db.customFeats||[])];}
+function featByRef(ref){return ref?allFeats().find(f=>originId(f)===ref)||null:null;}
+/* 📖 links for non-SRD origins (SRD ones carry their text); u = the 5etools page a lineage or version lives on */
+function originRefUrl(kind,x){if(!x||x.srd||!x.book||x.book==="HB")return null;
+  const page={race:"races",background:"backgrounds",feat:"feats"}[kind];
+  if(refSite()==="ddb")return "https://www.dndbeyond.com/"+{race:"species",background:"backgrounds",feat:"feats"}[kind];
+  return "https://5e.tools/"+page+".html#"+encodeURIComponent(String(x.u||x.name).toLowerCase())+"_"+x.book.toLowerCase();}
+/* what a non-SRD origin entry does, in our words, for its feature card */
+function originDesc(x,text){return x.desc||[text,x.m,x.book==="HB"?"":ORIGIN_PH].filter(Boolean).join("\n\n");}
+/* ---- race / background pick list (inside the new-character and edit dialogs) ---- */
+let _orgQ="",_orgBook="mine",_orgOther=false,_orgKind="",_orgInput="";
+function originEd(){return $("#nw_ed")?nwEdition():(($("#edEdition")||{}).value||(cur()||{}).edition||"2014");}
+function toggleOriginPick(kind,inputId){const el=$("#orgPick");if(!el)return;
+  if(_orgKind===kind&&el.innerHTML){el.innerHTML="";_orgKind="";return;}
+  _orgKind=kind;_orgInput=inputId;_orgQ="";_orgBook="mine";_orgOther=false;
+  const list=kind==="race"?allRaces():BACKGROUNDS;
+  el.innerHTML=`<div class="card" style="margin:8px 0;padding:10px">
+   <div class="row" style="align-items:center"><b style="flex:1">${kind==="race"?"Races & species":"Backgrounds"}</b><button class="iconbtn sm" style="flex:none" onclick="$('#orgPick').innerHTML='';_orgKind=''">✕</button></div>
+   <input placeholder="🔍 Search…" oninput="_orgQ=this.value;renderOriginPick()" style="margin-top:6px">
+   <div class="row" style="margin-top:6px;align-items:center">${bookSelectHtml(list.map(x=>bookRef(x.book,x.srd)),"mine","_orgBook=this.value;renderOriginPick()")}
+    <label style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:13px;flex:none;margin:0"><input type="checkbox" onchange="_orgOther=this.checked;renderOriginPick()"> Other edition</label></div>
+   <div id="orgList" style="max-height:320px;overflow:auto;margin-top:6px"></div></div>`;
+  renderOriginPick();}
+function renderOriginPick(){const el=$("#orgList");if(!el)return;const ed=originEd(),q=_orgQ.toLowerCase().trim();
+  const list=(_orgKind==="race"?allRaces():BACKGROUNDS).filter(x=>(_orgOther||!x.ed||x.ed===ed)&&bookPass(bookRef(x.book,x.srd),_orgBook)&&(!q||x.name.toLowerCase().includes(q)));
+  el.innerHTML=list.map(x=>`<div class="skrow"><div class="nm" style="font-size:14px">${esc(x.name)} ${bookTagHtml(bookRef(x.book,x.srd))}${x.ed&&x.ed!==ed?` <span class="tag">${x.ed}</span>`:""}${x.old?' <span class="tag" title="A later book of the same edition reprints it">reprinted</span>':""}${x.custom||!x.book?' <span class="tag" style="color:var(--gold);border-color:var(--gold)">custom</span>':""}${refLinkHtml(originRefUrl(_orgKind,x))}</div>
+    <button class="btn small" style="flex:none" onclick="pickOrigin('${jstr(originId(x))}')">Choose</button></div>`).join("")||'<div class="empty">Nothing matches — try "All books" or "Other edition", or just type a name.</div>';}
+function pickOrigin(id){const x=_orgKind==="race"?raceById(id):bgById(id);const inp=$("#"+_orgInput);if(!x||!inp)return;
+  inp.value=x.name;inp.dataset.id=id;$("#orgPick").innerHTML="";_orgKind="";}
+/* the id for what is in a race/background field: the entry picked from the list, else an exact name match */
+function originIdFromInput(el,kind,ed){const v=String(el&&el.value||"").trim();if(!v)return undefined;
+  const picked=kind==="race"?raceById(el.dataset.id):bgById(el.dataset.id);
+  if(picked&&picked.name===v)return originId(picked);
+  const x=kind==="race"?findRace(v,ed):findBackground(v,ed);return x?originId(x):undefined;}
 /* ---- homebrew race & feat builders (stored app-wide, reusable on every character) ---- */
 function raceEditor(i){const r=i>=0?db.customRaces[i]:{name:"",size:"Medium",speed:30,asi:{},traits:[]};
   openModal(`<h2>${i>=0?"Edit":"New"} custom race ${XBTN}</h2>
@@ -240,25 +286,38 @@ function saveCustomFeat(i){
     fx:fxCollect(),desc:$("#cf_desc").value};
   if(i>=0)db.customFeats[i]=f;else db.customFeats.push(f);
   save();closeModal();toast("🏅 "+esc(f.name)+" saved — available in the feat picker");}
-function applyRace(c,prevRace){ /* returns number of traits added; queues choice prompts */
-  if(prevRace!==undefined&&prevRace!==c.race)c.features=c.features.filter(f=>f.source!=="race");
-  const r=findRace(c.race);if(!r)return 0;
+/* Race traits become features. prev = {race, r} before an edit (undefined on a new character): a different race
+   (or the same name from another book) replaces the old traits. Returns the number of traits added; choices
+   (abilities, skills, size, resistance) queue as prompts. 2024 characters take ability increases from their
+   background, so a race's increases are skipped for them. */
+function applyRace(c,prev){
+  if(prev&&(prev.race!==c.race||prev.r!==raceOf(c)))c.features=c.features.filter(f=>f.source!=="race");
+  const r=raceOf(c);if(!r){if(!c.race)delete c.raceId;return 0;}
+  c.raceId=originId(r);
+  const ch=r.choose||{},old=c.edition!=="2024";
   let added=0;
-  if(c.edition!=="2024"&&r.asi&&!c.features.some(f=>f.source==="race"&&/^Ability Score Increase/.test(f.name))){
-    c.features.push({name:"Ability Score Increase ("+r.name+")",source:"race",kind:"passive",
+  if(old&&(r.asi||ch.abl||ch.lineage)&&!c.features.some(f=>f.source==="race"&&/^Ability Score Increase/.test(f.name))){
+    c.features.push({id:uid(),name:"Ability Score Increase ("+r.name+")",source:"race",kind:"passive",
       desc:"Racial ability score increase — applied automatically to your scores.",
-      effects:Object.entries(r.asi).map(([a,v])=>({t:"abl."+a,v}))});added++;}
+      effects:Object.entries(r.asi||{}).map(([a,v])=>({t:"abl."+a,v}))});added++;}
   if(r.speed)c.speed=r.speed;
-  if(r.size&&c.details)c.details.size=r.size;
+  if(r.size&&c.details)c.details.size=Array.isArray(r.size)?r.size[r.size.length-1]:r.size;
+  (r.skills||[]).forEach(k=>c.skills[k]=Math.max(c.skills[k]||0,1));
   for(const t of r.traits||[]){
     if(c.features.some(f=>f.source==="race"&&f.name===t.name))continue;
     if(t.skill)c.skills[t.skill]=Math.max(c.skills[t.skill]||0,1);
-    c.features.push({name:t.name,source:"race",desc:t.desc,uses:t.uses||0,recharge:t.recharge||"long",
-      kind:t.kind,effects:(t.fx||[]).map(e=>({...e}))});added++;}
-  if(r.choose&&added){
-    if(r.choose.dragon)qPush(()=>raceDragonPrompt());
-    if(r.choose.abl2)qPush(()=>raceAbl2Prompt(r.name));
-    if(r.choose.skills)qPush(()=>raceSkillsPrompt(r.choose.skills));}
+    const f={id:uid(),name:t.name,source:"race",desc:t.desc||[t.m,r.book==="HB"||!r.book?"":ORIGIN_PH].filter(Boolean).join("\n\n"),
+      uses:t.uses||0,recharge:t.recharge||"long",kind:t.kind,effects:t.fx?t.fx.map(e=>({...e})):autoEffects(t.name,t.desc||"")};
+    if(!t.desc&&r.book&&r.book!=="HB")f.ph=true;
+    if((t.spells||[]).length)f.grants={spells:[...t.spells]};
+    c.features.push(f);if(f.grants)grantSpellsTo(c,f);added++;}
+  if(added){
+    if(ch.dragon)qPush(()=>raceDragonPrompt());
+    if(ch.resist)qPush(()=>raceResistPrompt(ch.resist));
+    if(old&&ch.abl)qPush(()=>raceAblPrompt(r.name,ch.abl));
+    if(old&&ch.lineage)qPush(()=>raceLineagePrompt(r.name));
+    if(ch.skills)qPush(()=>raceSkillsPrompt(ch.skills.count,ch.skills.from));
+    if(Array.isArray(r.size))qPush(()=>raceSizePrompt(r.size));}
   return added;}
 function raceDragonPrompt(){
   const types=[["Black/Copper","acid"],["Blue/Bronze","lightning"],["Brass/Gold/Red","fire"],["Silver/White","cold"],["Green","poison"]];
@@ -269,35 +328,73 @@ function raceDragonPick(ty,label){const c=cur();
   const f=c.features.find(x=>x.source==="race"&&x.name==="Draconic Ancestry");
   if(f){f.effects=[{t:"resist."+ty,v:1}];f.desc="Dragon: "+label+". Breath weapon deals "+ty+" damage; you have resistance to "+ty+" damage.";f.fxEdited=true;}
   touch();toast("🐉 "+label+" ancestry — resist "+ty);qNext();}
-function raceAbl2Prompt(rn){
-  openModal(`<h2>${esc(rn)} — +1 to two abilities ${XBTN}</h2>
-   <div class="grid2">
-    <div><label>First +1</label><select id="ra1">${ABILITIES.filter(a=>a!=="cha").map(a=>`<option value="${a}">${ABL_NAMES[a]}</option>`).join("")}</select></div>
-    <div><label>Second +1</label><select id="ra2">${ABILITIES.filter(a=>a!=="cha").map(a=>`<option value="${a}" ${a==="dex"?"selected":""}>${ABL_NAMES[a]}</option>`).join("")}</select></div></div>
-   <div class="spacer"></div><button class="btn" style="width:100%" onclick="raceAbl2Pick()">Apply</button>`);}
-function raceAbl2Pick(){const c=cur();
+/* a resistance chosen from a list (dragon ancestry, Genasi…): it goes on the trait that talks about it */
+function raceResistPrompt(types){
+  openModal(`<h2>Choose your damage resistance ${XBTN}</h2>
+   <p class="dim">Your race lets you pick one. It also sets the damage type of related traits (see 📖 or the trait's text).</p>
+   <div class="cond-grid">${types.filter(t=>DMG_TYPES.includes(t)).map(t=>`<button class="pill" onclick="raceResistPick('${t}')">${t}</button>`).join("")}</div>`);}
+function raceResistPick(ty){const c=cur();if(!DMG_TYPES.includes(ty))return;
+  const R=c.features.filter(x=>x.source==="race");
+  const f=R.find(x=>/resist/i.test(x.name))||R.find(x=>/ancestry|legacy|heritage/i.test(x.name))||R.find(x=>!/^Ability Score/.test(x.name));
+  if(f){f.effects=(f.effects||[]).filter(e=>!/^resist\./.test(e.t)).concat([{t:"resist."+ty,v:1}]);f.desc=(f.desc?f.desc+"\n\n":"")+"Chosen resistance: "+ty+".";f.fxEdited=true;}
+  touch();toast("🛡️ Resistance to "+ty);qNext();}
+/* +1 (or +amount) to `count` different abilities from a list (Half-Elf, Variant Human…) */
+function raceAblPrompt(rn,a){const from=a.from||ABILITIES,n=Math.max(1,Math.min(3,a.count||1)),amt=a.amount||1;
+  openModal(`<h2>${esc(rn)} — +${amt} to ${n>1?n+" abilities":"one ability"} ${XBTN}</h2>
+   <div class="grid2">${Array.from({length:n},(_,i)=>`<div><label>${i+1}.</label><select class="raAbl">${from.map((x,j)=>`<option value="${x}" ${j===i?"selected":""}>${ABL_NAMES[x]}</option>`).join("")}</select></div>`).join("")}</div>
+   <div class="spacer"></div><button class="btn" style="width:100%" onclick="raceAblPick(${amt})">Apply</button>`);}
+function raceAblPick(amt){const c=cur();
+  const picks=[...new Set($$(".raAbl").map(x=>x.value))].filter(a=>ABILITIES.includes(a));
   const f=c.features.find(x=>x.source==="race"&&/^Ability Score Increase/.test(x.name));
-  const a1=$("#ra1").value,a2=$("#ra2").value;
-  if(f){f.effects.push({t:"abl."+a1,v:1});if(a2!==a1)f.effects.push({t:"abl."+a2,v:1});f.fxEdited=true;}
-  touch();toast("💪 +1 "+a1.toUpperCase()+", +1 "+a2.toUpperCase());qNext();}
-function raceSkillsPrompt(n){
-  openModal(`<h2>Skill Versatility — pick ${n} skills ${XBTN}</h2>
-   <div id="raceSk">${SKILLS.map(([k,nm])=>`<label style="display:flex;align-items:center;gap:10px;padding:7px 4px;text-transform:none;font-size:15px;color:var(--txt);border-bottom:1px solid var(--line)">
+  if(f){picks.forEach(a=>f.effects.push({t:"abl."+a,v:amt}));f.fxEdited=true;}
+  touch();toast("💪 "+picks.map(a=>"+"+amt+" "+a.toUpperCase()).join(", "));qNext();}
+/* Tasha's / Monsters of the Multiverse races: +2 and +1, or three +1, to any abilities */
+function raceLineagePrompt(rn){
+  openModal(`<h2>${esc(rn)} — ability scores ${XBTN}</h2>
+   <p class="dim">Increase one score by 2 and another by 1, or three scores by 1.</p>
+   <div class="grid2">
+    <div><label>+2 (or first +1)</label><select id="rl1">${ABILITIES.map(a=>`<option value="${a}">${ABL_NAMES[a]}</option>`).join("")}</select></div>
+    <div><label>+1</label><select id="rl2">${ABILITIES.map(a=>`<option value="${a}" ${a==="con"?"selected":""}>${ABL_NAMES[a]}</option>`).join("")}</select></div></div>
+   <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px;margin-top:8px"><input type="checkbox" id="rlMode"> +1/+1/+1 instead (third: <select id="rl3" style="width:auto">${ABILITIES.map(a=>`<option value="${a}" ${a==="wis"?"selected":""}>${a.toUpperCase()}</option>`).join("")}</select>)</label>
+   <div class="spacer"></div><button class="btn" style="width:100%" onclick="raceLineagePick()">Apply</button>`);}
+function raceLineagePick(){const c=cur();
+  const three=$("#rlMode").checked,a1=$("#rl1").value,a2=$("#rl2").value,a3=$("#rl3").value;
+  if(new Set(three?[a1,a2,a3]:[a1,a2]).size<(three?3:2)){toast("Pick different abilities");return;}
+  const fx=three?[{t:"abl."+a1,v:1},{t:"abl."+a2,v:1},{t:"abl."+a3,v:1}]:[{t:"abl."+a1,v:2},{t:"abl."+a2,v:1}];
+  const f=c.features.find(x=>x.source==="race"&&/^Ability Score Increase/.test(x.name));
+  if(f){f.effects.push(...fx);f.fxEdited=true;}
+  touch();toast("💪 Racial ability scores applied");qNext();}
+/* n skills, from a list (empty = any skill) */
+function raceSkillsPrompt(n,from){const opts=SKILLS.filter(([k])=>!(from||[]).length||from.includes(k));
+  openModal(`<h2>Pick ${n} skill${n>1?"s":""} ${XBTN}</h2>
+   <div id="raceSk">${opts.map(([k,nm])=>`<label style="display:flex;align-items:center;gap:10px;padding:7px 4px;text-transform:none;font-size:15px;color:var(--txt);border-bottom:1px solid var(--line)">
      <input type="checkbox" value="${k}" ${cur().skills[k]>=1?"disabled":""}> ${nm}${cur().skills[k]>=1?' <span class="dim">(already proficient)</span>':""}</label>`).join("")}</div>
-   <div class="spacer"></div><button class="btn" style="width:100%" onclick="raceSkillsPick(${n})">Done</button>`);}
+   <div class="spacer"></div><button class="btn" style="width:100%" onclick="raceSkillsPick(${+n||1})">Done</button>`);}
 function raceSkillsPick(n){const c=cur();
   $$("#raceSk input").filter(b=>b.checked).slice(0,n).forEach(b=>c.skills[b.value]=Math.max(c.skills[b.value]||0,1));
   touch();toast("🎯 Skills added");qNext();}
+function raceSizePrompt(sizes){
+  openModal(`<h2>Choose your size ${XBTN}</h2>
+   <div class="cond-grid">${sizes.map(z=>`<button class="pill" onclick="cur().details.size='${jstr(z)}';touch();qNext()">${esc(z)}</button>`).join("")}</div>`);}
 /* ---- backgrounds ---- */
-function findBackground(name){const n=String(name||"").toLowerCase().trim();if(!n)return null;
-  return BACKGROUNDS.find(b=>b.name.toLowerCase()===n)||BACKGROUNDS.find(b=>b.name.toLowerCase().includes(n))||null;}
-function applyBackground(c,prevBg){
-  if(prevBg!==undefined&&prevBg!==c.background)c.features=c.features.filter(f=>f.source!=="background");
-  const b=findBackground(c.background);if(!b)return 0;
+function findBackground(name,ed){return originByName(BACKGROUNDS,name,ed);}
+function applyBackground(c,prev){
+  if(prev&&(prev.background!==c.background||prev.b!==backgroundOf(c)))c.features=c.features.filter(f=>f.source!=="background");
+  const b=backgroundOf(c);if(!b){if(!c.background)delete c.backgroundId;return 0;}
+  c.backgroundId=originId(b);
   if(c.features.some(f=>f.source==="background"))return 0;
+  const sk=n=>(SKILLS.find(s=>s[0]===n)||[n,n])[1];
   (b.skills||[]).forEach(k=>c.skills[k]=Math.max(c.skills[k]||0,1));
-  c.features.push({name:b.feature+" ("+b.name+")",source:"background",kind:"passive",
-    desc:b.desc+"\n\nSkill proficiencies: "+b.skills.map(k=>(SKILLS.find(s=>s[0]===k)||[k,k])[1]).join(", ")+".",effects:[]});
+  const facts=[(b.skills||[]).length?"Skill proficiencies: "+b.skills.map(sk).join(", ")+".":"",
+    b.choose&&b.choose.skills?"Choose "+b.choose.skills.count+" skill"+(b.choose.skills.count>1?"s":"")+(b.choose.skills.from.length?" from "+b.choose.skills.from.map(sk).join(", "):"")+".":"",
+    b.tools?"Tools: "+b.tools+".":"",b.langs?"Languages: "+b.langs+".":"",
+    (b.abl||[]).length?"Ability scores: "+b.abl.map(a=>a.toUpperCase()).join(", ")+".":"",b.feat?"Origin feat: "+b.feat+".":""].filter(Boolean).join("\n");
+  const f={id:uid(),name:b.feature?b.feature+" ("+b.name+")":b.name+" (background)",source:"background",kind:"passive",
+    desc:[b.desc,facts,b.m,b.srd?"":ORIGIN_PH].filter(Boolean).join("\n\n"),effects:[]};
+  if(!b.srd)f.ph=true;
+  if((b.spells||[]).length)f.grants={spells:[...b.spells]};
+  c.features.push(f);if(f.grants)grantSpellsTo(c,f);
+  if(b.choose&&b.choose.skills)qPush(()=>raceSkillsPrompt(b.choose.skills.count,b.choose.skills.from));
   if(c.edition==="2024"){
     qPush(()=>bgAsiPrompt(b.name));
     qPush(()=>bgFeatPrompt(b.name));}
@@ -597,6 +694,8 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
   d.dmg=_obj(d.dmg,{});d.condimm=_arr(d.condimm,[]);
   d.custom=_arr(d.custom,[]).filter(x=>x&&typeof x.t==="string"&&DEF_STATES[x.s]).map(x=>{const o={t:x.t,s:x.s};
     const dt=x.dt==="all"?"all":normDmgType(x.dt);if(dt){o.dt=dt;if(DMG_SOURCES[x.from])o.from=x.from;}return o;});
+  /* origin ids ("name|book"): a string, or gone (a typed race is then matched by its name) */
+  ["raceId","backgroundId"].forEach(k=>{if(c[k]!==undefined&&!(typeof c[k]==="string"&&c[k].length<120&&c[k].includes("|")))delete c[k];});
   /* details */
   c.details=_obj(c.details,{});
   ["height","weight","age","eyes","hair","skin","flavor"].forEach(k=>c.details[k]=c.details[k]||"");
@@ -683,7 +782,7 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
       f.grants.summons=_arr(f.grants.summons,[]).filter(x=>x&&x.name);
       const inv=Math.max(0,Math.min(10,Math.floor(+f.grants.invocations)||0));if(inv)f.grants.invocations=inv;else delete f.grants.invocations;
       if(!f.grants.spells.length&&!f.grants.summons.length&&!inv)delete f.grants;}
-    if(f.invRef!==undefined&&!(typeof f.invRef==="string"&&f.invRef.length<120))delete f.invRef;
+    ["invRef","featRef"].forEach(k=>{if(f[k]!==undefined&&!(typeof f[k]==="string"&&f[k].length<120))delete f[k];});
     if(f.uses&&!f.recharge)f.recharge="long";
     if(!f.effects)f.effects=autoEffects(f.name,f.desc);
     if(Array.isArray(f.effects))f.effects.forEach(fxSanitize);
