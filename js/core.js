@@ -75,27 +75,80 @@ function spellSourceIndex(){if(_spSrc)return _spSrc;const m=new Map();
 function refSite(){return db.refSite==="ddb"?"ddb":"5etools";}
 function refSiteName(){return refSite()==="ddb"?"D&D Beyond":"5etools";}
 /* Link for an official spell that isn't in the SRD library for this edition; null for SRD and homebrew spells */
-function spellRefUrl(c,s){const nm=String((s&&s.name)||"").trim(),k=nm.toLowerCase(),ed=(c&&c.edition)||"2014";
-  if(!k)return null;
-  const lib=spellsFor(c);
-  if(lib?lib.some(x=>String(x.name).toLowerCase()===k):(ed!=="2024"&&srdClassIndex14().has(k)))return null;
-  const srcs=spellSourceIndex().get(k);if(!srcs)return null;
+function spellRefUrl(c,s){const b=spellBook(c,s);if(!b||b.srd)return null;
+  const nm=String(s.name).trim();
   if(refSite()==="ddb")return "https://www.dndbeyond.com/spells?filter-search="+encodeURIComponent(nm);
-  const src=ed==="2024"&&srcs.includes("xphb")?"xphb":(srcs.find(x=>x!=="xphb")||srcs[0]);
-  return "https://5e.tools/spells.html#"+encodeURIComponent(k)+"_"+src;}
-/* Link for a feature that comes from a non-SRD subclass (built-in summary, placeholder or Channel Divinity option) */
-function featureRefUrl(c,f){if(!c||!f||!f.cls)return null;
+  return "https://5e.tools/spells.html#"+encodeURIComponent(nm.toLowerCase())+"_"+b.id.toLowerCase();}
+/* The class entry whose subclass a feature comes from (built-in summary, placeholder or Channel Divinity option), or null */
+function subclassOfFeature(c,f){if(!c||!f||!f.cls)return null;
   const k=(c.classes||[]).find(x=>x.name===f.cls);if(!k||!k.subclass)return null;
+  const ed=c.edition||"2014",ns=normSub(k.subclass),nm=String(f.name||"");
+  const cd=nm.match(/^channel divinity:\s*(.+)$/i);
+  if(cd)return (((CD_OPTIONS[ed]||{})[f.cls]||{})[ns]||[]).some(x=>x.toLowerCase()===cd[1].trim().toLowerCase())?k:null;
+  const sub=findSubClass(ed,k.name,k.subclass);
+  return f.ph||(sub&&(sub.features||[]).some(x=>x.name===nm))?k:null;}
+/* Link for a feature that comes from a non-SRD subclass */
+function featureRefUrl(c,f){const k=subclassOfFeature(c,f);if(!k)return null;
   const ed=c.edition||"2014",ns=normSub(k.subclass);
   if((SRD_SUBS[ed]||[]).includes(ns))return null;
   const anchor=SUBCLASS_5ET[ed+":"+f.cls+"|"+ns];if(!anchor)return null;
-  const nm=String(f.name||"");
-  const cd=nm.match(/^channel divinity:\s*(.+)$/i);
-  let mine;
-  if(cd)mine=(((CD_OPTIONS[ed]||{})[f.cls]||{})[ns]||[]).some(x=>x.toLowerCase()===cd[1].trim().toLowerCase());
-  else{const sub=findSubClass(ed,k.name,k.subclass);mine=!!f.ph||!!(sub&&(sub.features||[]).some(x=>x.name===nm));}
-  if(!mine)return null;
   return refSite()==="ddb"?"https://www.dndbeyond.com/classes/"+f.cls.toLowerCase():"https://5e.tools/classes.html#"+anchor;}
+/* ---- sources: which book every component comes from (SOURCES in data/sources.js) ----
+   A book reference is {id, srd}: id = a SOURCES key, srd = the entry is in the free SRD. "My books" (db.booksOff
+   lists the books switched off) narrows pick lists only; SRD entries and entries with no book (custom, homebrew
+   you wrote) are always offered, and nothing already on a character is ever hidden or removed. */
+let _srcIdx=null;
+function sourceId(id){if(!id)return "";
+  if(!_srcIdx){_srcIdx=new Map();Object.keys(SOURCES).forEach(k=>_srcIdx.set(k.toLowerCase(),k));}
+  return _srcIdx.get(String(id).toLowerCase())||"";}
+function sourceName(id){const k=sourceId(id);return k?SOURCES[k].n:"";}
+function bookRef(id,srd){const k=sourceId(id);return k?{id:k,srd:!!srd}:null;}
+function bookOn(b){return !b||b.srd||!(db.booksOff||[]).includes(b.id);}
+/* the per-picker filter: "mine" (My books, the default), "all", or one book id */
+function bookPass(b,val){if(val==="all")return true;if(!val||val==="mine")return bookOn(b);return !!b&&b.id===val;}
+function bookTagHtml(b){if(!b)return "";
+  return `<span class="tag book" title="${esc(sourceName(b.id))}${b.srd?" · in the SRD":""}" onclick="event.stopPropagation();bookInfo('${jstr(b.id)}',${b.srd?1:0})">${esc(b.id)}</span>`;}
+function bookInfo(id,srd){toast("📚 "+esc(sourceName(id)||id)+(srd?" · in the free SRD":""));}
+function bookLineHtml(b){return b?`<p class="dim">📚 ${esc(sourceName(b.id))}${b.srd?" · in the free SRD":""}</p>`:"";}
+/* the source select of a picker; books = the book refs of the entries it lists (only those books are offered) */
+function bookSelectHtml(books,val,onchange){const order=Object.keys(SOURCES);
+  const ids=[...new Set(books.filter(Boolean).map(b=>b.id))].sort((a,b)=>order.indexOf(a)-order.indexOf(b));
+  return `<select class="bookSel" title="Filter by source" onchange="${onchange}">
+   <option value="mine" ${!val||val==="mine"?"selected":""}>📚 My books</option><option value="all" ${val==="all"?"selected":""}>All books</option>
+   ${ids.map(id=>`<option value="${esc(id)}" ${val===id?"selected":""}>${esc(id)} — ${esc(sourceName(id))}</option>`).join("")}</select>`;}
+/* <option>s for a type-ahead list, narrowed to My books, each labelled with its book */
+function bookOptionsHtml(entries){return entries.filter(e=>bookOn(e.book)).map(e=>`<option value="${esc(e.name)}"${e.book?` label="${esc(e.name+" · "+e.book.id)}"`:""}>`).join("");}
+function classBook(ed,cls){if(cls==="Artificer")return bookRef(ed==="2024"?"EFA":"TCE",false);
+  return CLASSES.includes(cls)&&cls!=="Other"?bookRef(ed==="2024"?"XPHB":"PHB",true):null;}
+function subclassBook(ed,cls,name){ed=ed||"2014";const ns=normSub(name);if(!ns)return null;
+  const m=/_([A-Za-z0-9-]+)=b1$/.exec(SUBCLASS_5ET[ed+":"+cls+"|"+ns]||"");
+  return m?bookRef(m[1],(SRD_SUBS[ed]||[]).includes(ns)):null;}
+/* A spell's book: the SRD library's spells are PHB (2014) or XPHB (2024); other official spells by name */
+function spellBook(c,s){const k=String((s&&s.name)||"").trim().toLowerCase(),ed=(c&&c.edition)||"2014";if(!k)return null;
+  const lib=spellsFor(c);
+  if(lib?lib.some(x=>String(x.name).toLowerCase()===k):(ed!=="2024"&&srdClassIndex14().has(k)))return bookRef(ed==="2024"?"XPHB":"PHB",true);
+  const srcs=spellSourceIndex().get(k);if(!srcs)return null;
+  return bookRef(ed==="2024"&&srcs.includes("xphb")?"xphb":(srcs.find(x=>x!=="xphb")||srcs[0]),false);}
+function raceBook(r){return r?bookRef(r.book,r.srd):null;}
+function backgroundBook(b){return b?bookRef(b.book,b.srd):null;}
+function featBook(f,ed){return f?bookRef(ed==="2024"&&f.book24||f.book,ed==="2024"&&f.srd24!==undefined?f.srd24:f.srd):null;}
+function featByName(name,ed){const all=[...FEATS,...(db.customFeats||[])];
+  return all.find(x=>x.name===name&&(x.ed==="any"||x.ed===ed))||all.find(x=>x.name===name)||null;}
+function itemBook(it){return it?bookRef(/^magic/i.test(it.cat||"")?"DMG":"PHB",true):null;}
+/* Where a feature on the sheet comes from: its race, background, feat, class or subclass */
+function featureBook(c,f){if(!c||!f)return null;const ed=c.edition||"2014";
+  if(f.source==="race")return raceBook(findRace(c.race));
+  if(f.source==="background")return backgroundBook(findBackground(c.background));
+  if(f.source==="feat")return featBook(featByName(f.name,ed),ed);
+  if(f.cls){const k=subclassOfFeature(c,f);return k?subclassBook(ed,k.name,k.subclass):classBook(ed,f.cls);}
+  return null;}
+/* Every book some component in the app comes from, for the "My books" setting */
+function usedBooks(){const s=new Set(["PHB","XPHB","DMG"]);
+  Object.values(SUBCLASS_5ET).forEach(a=>{const m=/_([A-Za-z0-9-]+)=b1$/.exec(a);if(m)s.add(sourceId(m[1]));});
+  Object.keys(SPELL_SOURCES_5ET).forEach(k=>s.add(sourceId(k)));
+  [...RACES,...FEATS,...BACKGROUNDS].forEach(x=>{s.add(sourceId(x.book));s.add(sourceId(x.book24));});
+  CLASSES.forEach(k=>["2014","2024"].forEach(ed=>{const b=classBook(ed,k);if(b)s.add(b.id);}));
+  s.delete("");const order=Object.keys(SOURCES);return [...s].sort((a,b)=>order.indexOf(a)-order.indexOf(b));}
 function refLinkHtml(url){return url?`<a class="reflink" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open on ${refSiteName()}">📖</a>`:"";}
 let _srdCls14=null;
 function srdClassIndex14(){if(_srdCls14)return _srdCls14;const m=new Map();
@@ -341,6 +394,7 @@ function normalizeDb(d){
   d.customFeats=_arr(d.customFeats,[]).map(sanitizeFeat).filter(Boolean);
   d.rollLog=_arr(d.rollLog,[]);
   if(d.refSite!=="ddb")d.refSite="5etools";
+  d.booksOff=[...new Set(_arr(d.booksOff,[]).map(sourceId).filter(Boolean))]; /* "My books": the books switched off */
   d.broken=_arr(d.broken,[]);
   const ok=[];
   d.characters.forEach(c=>{try{if(!c||typeof c!=="object")throw new Error("not a character");migrate(c);ok.push(c);}
@@ -421,7 +475,7 @@ function sanitizeFeat(f){
   return {name:f.name.trim(),ed:"any",custom:true,uses:_uses(f.uses),recharge:f.recharge==="short"?"short":"long",fx:_fxList(f.fx),desc:_str(f.desc)};}
 /* ---- 💾 back up everything / restore / delete all app data ---- */
 function exportAll(){
-  const data={characters:db.characters,customSubs:db.customSubs,customRaces:db.customRaces,customFeats:db.customFeats,refSite:db.refSite};
+  const data={characters:db.characters,customSubs:db.customSubs,customRaces:db.customRaces,customFeats:db.customFeats,refSite:db.refSite,booksOff:db.booksOff};
   if(db.broken&&db.broken.length)data.broken=db.broken;
   const d=new Date(),day=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
   downloadText(JSON.stringify({grimoireBackup:1,exported:d.toISOString(),data},null,1),"grimoire-backup-"+day+".json");
@@ -441,7 +495,7 @@ function restoreBackupModal(o){
    <button class="btn ghost small" onclick="exportAll()">💾 Back up current data first</button>`);}
 function applyRestore(replace){
   const d=_pendingRestore;if(!d)return;
-  const inc=normalizeDb(JSON.parse(JSON.stringify({characters:d.characters,customSubs:d.customSubs,customRaces:d.customRaces,customFeats:d.customFeats,refSite:d.refSite,broken:d.broken,currentId:null})));
+  const inc=normalizeDb(JSON.parse(JSON.stringify({characters:d.characters,customSubs:d.customSubs,customRaces:d.customRaces,customFeats:d.customFeats,refSite:d.refSite,booksOff:d.booksOff,broken:d.broken,currentId:null})));
   if(replace){
     if(!confirm("Replace all characters and homebrew on this device with the backup?"))return;
     db=inc;db.currentId=null;}

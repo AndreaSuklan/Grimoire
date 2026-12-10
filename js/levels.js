@@ -146,9 +146,9 @@ function newCharWizard(){
    <label>Name</label><input id="nw_name" placeholder="e.g. Kass Shadowstep"><div class="spacer"></div>
    <div class="grid2">
     <div><label>Race / species</label><input id="nw_race" list="raceList" placeholder="pick or type any">
-     <datalist id="raceList">${allRaces().map(r=>`<option value="${esc(r.name)}">`).join("")}</datalist></div>
+     <datalist id="raceList">${bookOptionsHtml(allRaces().map(r=>({name:r.name,book:raceBook(r)})))}</datalist></div>
     <div><label>Background</label><input id="nw_bg" list="bgList" placeholder="pick or type any">
-     <datalist id="bgList">${BACKGROUNDS.map(b=>`<option value="${esc(b.name)}">`).join("")}</datalist></div></div>
+     <datalist id="bgList">${bookOptionsHtml(BACKGROUNDS.map(b=>({name:b.name,book:backgroundBook(b)})))}</datalist></div></div>
    <p class="dim" style="margin:4px 0 0">Known races & backgrounds auto-apply ability increases, speed, skills and traits (with prompts for choices). Anything else is fine too — just no automation.</p>
    <div class="spacer"></div>
    <label>Rules edition</label>
@@ -175,7 +175,7 @@ function nwClasses(){const ed=nwEdition();const lib=classLib(ed);
   nwSubs();}
 function nwSubs(){const ed=nwEdition();const cls=$("#nw_class").value;
   const subs=subclassOptions(ed,cls);
-  $("#nw_subs").innerHTML=subs.map(n=>`<option value="${esc(n)}">`).join("");
+  $("#nw_subs").innerHTML=bookOptionsHtml(subs.map(n=>({name:n,book:subclassBook(ed,cls,n)})));
   $("#nw_sub").placeholder=subs.length?`e.g. ${subs[0]}…`:"pick or type any";}
 function nwCreate(){
   const c=newCharacter();
@@ -237,9 +237,9 @@ function editIdentity(){const c=cur();
   openModal(`<h2>Edit character ${XBTN}</h2>
    <label>Name</label><input id="edName" value="${esc(c.name)}"><div class="spacer"></div>
    <div class="grid2"><div><label>Race / species</label><input id="edRace" value="${esc(c.race)}" list="raceList">
-   <datalist id="raceList">${allRaces().map(r=>`<option value="${esc(r.name)}">`).join("")}</datalist></div>
+   <datalist id="raceList">${bookOptionsHtml(allRaces().map(r=>({name:r.name,book:raceBook(r)})))}</datalist></div>
    <div><label>Background</label><input id="edBg" value="${esc(c.background)}" list="bgList">
-   <datalist id="bgList">${BACKGROUNDS.map(b=>`<option value="${esc(b.name)}">`).join("")}</datalist></div></div><div class="spacer"></div>
+   <datalist id="bgList">${bookOptionsHtml(BACKGROUNDS.map(b=>({name:b.name,book:backgroundBook(b)})))}</datalist></div></div><div class="spacer"></div>
    <div class="grid2"><div><label>Alignment</label><input id="edAlign" value="${esc(c.alignment)}"></div>
    <div><label>XP</label><input id="edXp" type="number" value="${c.xp||0}"></div></div>
    <div class="spacer"></div>
@@ -248,7 +248,7 @@ function editIdentity(){const c=cur();
      <option value="2024" ${c.edition==="2024"?"selected":""}>📗 5e (2024)</option></select>
    <hr><h3>Classes</h3><div class="dim" style="margin-bottom:6px">Multiclass supported — add rows. Features for new levels are added automatically on save.</div>
    <div id="classRows">${c.classes.map((k,i)=>classRow(k,i)).join("")}</div>
-   <datalist id="subclassList">${CLASSES.filter(x=>x!=="Other").flatMap(cl=>subclassOptions(c.edition,cl)).map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
+   <datalist id="subclassList">${bookOptionsHtml(CLASSES.filter(x=>x!=="Other").flatMap(cl=>subclassOptions(c.edition,cl).map(n=>({name:n,book:subclassBook(c.edition,cl,n)}))))}</datalist>
    <button class="btn ghost small" onclick="addClassRow()">＋ Add class</button>
    <hr><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px"><input type="checkbox" id="edHouse" ${c.houseRules?"checked":""}> 🎲 House rules: allow going past the rules' limits (total level above 20, ability scores above 20)</label>
    <div class="spacer"></div><button class="btn" style="width:100%" onclick="saveIdentity()">Save</button>`);}
