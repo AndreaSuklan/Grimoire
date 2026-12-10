@@ -315,7 +315,8 @@ function startWalkthrough(c,prev){
       if(L===subclassLevel(c.edition,k.name))steps.push({...base,kind:"subclass"});
       steps.push({...base,kind:"level"},{...base,kind:"hp"});
       if((ASI_LEVELS[k.name]||ASI_DEFAULT).includes(L))steps.push({...base,kind:"asi"});
-      if(CASTER_KIND[k.name])steps.push({...base,kind:"spells"});}}
+      if(CASTER_KIND[k.name])steps.push({...base,kind:"spells"});
+      if(k.name==="Warlock"){if(c.edition!=="2024"&&L===3)steps.push({...base,kind:"boon"});steps.push({...base,kind:"invocations"});}}}
   if(!steps.length){if(_mq.length)qNext();return;}
   steps.push({kind:"end",key:""});
   _wt={cid:c.id,steps,i:0,pended:0};
@@ -329,7 +330,7 @@ function wtRun(st){_lvCtx=null;const c=wtChar();if(!c){qNext();return;}
     toast("⬆️ Level-up done"+(n?" · "+n+" choice"+(n>1?"s":"")+" waiting in Features → Pending choices":""),n?5000:2500);qNext();return;}
   if(st.skip||cur()!==c){wtPend(c,st);qNext();return;}
   _lvCtx={step:st};
-  ({subclass:wtSubclass,level:wtLevel,hp:wtHp,asi:wtAsi,spells:wtSpells})[st.kind](c,st);}
+  ({subclass:wtSubclass,level:wtLevel,hp:wtHp,asi:wtAsi,spells:wtSpells,boon:wtBoon,invocations:wtInv})[st.kind](c,st);}
 /* a step that was skipped becomes a pending choice (hit points and subclass are already visible as missing) */
 function wtPend(c,st){
   if(st.kind==="asi")addPending(c,{kind:"asi",cls:st.cls,lv:st.lv});
@@ -337,6 +338,8 @@ function wtPend(c,st){
   else if(st.kind==="hp"){if(!hpStepNeeded(c,st))return;
     if(!c.hp.rolls.length){addHpRoll(c,{cls:st.cls,d:classDie(st.cls),lv:st.lv},0);c.hp.current=Math.max(c.hp.current,maxHP(c));touch();return;}} /* the first level's full die is no choice */
   else if(st.kind==="subclass"){const k=c.classes.find(x=>x.name===st.cls);if(!k||k.subclass)return;}
+  else if(st.kind==="boon"){if(!needsPactBoon(c))return;}           /* the Pact Boon and open invocations are */
+  else if(st.kind==="invocations"){if(!invOpen(c))return;}          /* worked out from the sheet, never stored */
   else return;
   _wt.pended++;touch();}
 function addPending(c,p){c.pending=c.pending||[];
@@ -406,7 +409,7 @@ function lvDone(){const c=cur();
 function wtLevel(c,st){
   const feats=c.features.filter(f=>f.source==="class"&&f.cls===st.cls&&(+f.minLv||1)===st.lv);
   const tot=Object.values(st.at).reduce((a,b)=>a+b,0),pbUp=tot>1&&Math.ceil(tot/4)!==Math.ceil((tot-1)/4);
-  const next=_wt.steps.filter(s=>s.key===st.key&&s!==st&&!s.skip&&s.kind!=="subclass").map(s=>({hp:"hit points",asi:"Ability Score Improvement or feat",spells:"new spells"})[s.kind]).filter(Boolean);
+  const next=_wt.steps.filter(s=>s.key===st.key&&s!==st&&!s.skip&&s.kind!=="subclass").map(s=>({hp:"hit points",asi:"Ability Score Improvement or feat",spells:"new spells",boon:"Pact Boon",invocations:invOpen(c,st.at.Warlock)?"Eldritch Invocations":""})[s.kind]).filter(Boolean);
   const k=c.classes.find(x=>x.name===st.cls)||{};
   openModal(`<h2>${esc(st.cls)} level ${st.lv}${k.subclass&&st.lv>=subclassLevel(c.edition,st.cls)?` <span class="tag">${esc(k.subclass)}</span>`:""} ${lvX()}</h2>${wtHead(st)}
    ${pbUp?`<p>📈 Proficiency bonus is now <b>+${Math.ceil(tot/4)+1}</b> (character level ${tot}).</p>`:""}
@@ -457,12 +460,18 @@ function wtSpellNeed(c,st){if(!spellsFor(c))return null;
   const mx=maxSlotAt(c,st.at),prevMx=maxSlotAt(c,{...st.at,[st.cls]:st.lv-1});
   return dS>0||dC>0||mx>prevMx?{dS,dC,mode:after.mode,maxLv:mx}:null;}
 function wtSpells(c,st){const n=wtSpellNeed(c,st);if(!n){qNext();return;}spellPickModal(st.cls,n.dS,n.dC,n.mode,n.maxLv);}
+/* ---- Pact Boon (2014 Warlock 3) and Eldritch Invocations (judged at the Warlock level being reached) ---- */
+function wtBoon(c,st){if(!needsPactBoon(c)){qNext();return;}pactBoonModal();}
+function wtInv(c,st){if(!invOpen(c,st.at.Warlock||0)){qNext();return;}invocationPickModal(st.at.Warlock||0);}
 /* ---- Pending choices (Features tab) ---- */
 function pendingList(c){const out=[];
   c.classes.forEach(k=>{const L=subclassLevel(c.edition,k.name);
     if(L&&k.level>=L&&!k.subclass)out.push({kind:"subclass",cls:k.name,lv:L,label:"Choose your "+k.name+" subclass",run:`openPending('subclass','${jstr(k.name)}')`});});
   const hp=hpLevelsMissing(c);
   if(hp)out.push({kind:"hp",label:"Hit points for "+hp+" level"+(hp>1?"s":""),run:"hpGainModal()"});
+  if(needsPactBoon(c))out.push({kind:"boon",cls:"Warlock",lv:3,label:"Choose your Pact Boon",run:"openPending('boon')"});
+  const inv=invOpen(c);
+  if(inv)out.push({kind:"invocations",label:"Eldritch Invocations: choose "+inv,run:"openPending('invocations')"});
   (c.pending||[]).forEach(p=>out.push({...p,label:p.cls+" "+p.lv+": "+(p.kind==="asi"?"Ability Score Improvement or feat"
     :"new spells ("+[p.dS?p.dS+" spell"+(p.dS>1?"s":""):"",p.dC?p.dC+" cantrip"+(p.dC>1?"s":""):"",!p.dS&&!p.dC?"a new spell level":""].filter(Boolean).join(", ")+")"),
     run:`openPending('${jstr(p.id)}')`}));
@@ -476,6 +485,8 @@ function pendingCardHtml(c){const L=pendingList(c);if(!L.length)return "";
      ${x.id?`<button class="iconbtn sm" style="flex:none" title="Drop this choice" onclick="dropPending('${jstr(x.id)}')">✕</button>`:""}</div>`).join("")}</div>`;}
 function openPending(id,cls){const c=cur();
   if(id==="subclass"){_lvCtx={pend:"subclass"};subclassPickModal(cls);return;}
+  if(id==="boon"){_lvCtx={pend:"boon"};pactBoonModal();return;}
+  if(id==="invocations"){_lvCtx={pend:"invocations"};invocationPickModal();return;}
   const p=(c.pending||[]).find(x=>x.id===id);if(!p)return;
   if(!c.classes.some(k=>k.name===p.cls&&k.level>=p.lv)){dropPending(id,true);return;}
   _lvCtx={pend:p.id};

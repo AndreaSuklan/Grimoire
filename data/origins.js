@@ -68,7 +68,7 @@ const RACES=[
   {name:"Powerful Build",desc:"You count as one size larger when determining carrying capacity and the weight you can push, drag or lift (doubled in this app)."},
   {name:"Frost Resilience",desc:"You have resistance to cold damage.",fx:[{t:"resist.cold",v:1}]},
   {name:"Born of Ice",desc:"You are acclimated to extreme cold and ignore the drawbacks of frigid environments and high altitude."}]}];
-/* Feats: ed = "any"|"2014"|"2024"; book = source (SOURCES id), book24 = its source for a 2024 character when that differs; srd / srd24 = in the free SRD; choose = {abl:[...]} pick +1 ability, {ablAny:1}, {skills:n}, {resilient:true}; effects auto-applied */
+/* Feats: ed = "any"|"2014"|"2024"; book = source (SOURCES id), book24 = its source for a 2024 character when that differs; srd / srd24 = in the free SRD; inv = Eldritch Invocations it grants; choose = {abl:[...]} pick +1 ability, {ablAny:1}, {skills:n}, {resilient:true}; effects auto-applied */
 const FEATS=[
  {name:"Actor",ed:"any",book:"PHB",book24:"XPHB",fx:[{t:"abl.cha",v:1}],desc:"+1 Charisma. Advantage on Deception/Performance checks to pass yourself off as another person; mimic speech or sounds."},
  {name:"Alert",ed:"2014",book:"PHB",fx:[{t:"init",v:5}],desc:"+5 to initiative. You can't be surprised while conscious; hidden attackers gain no advantage against you."},
@@ -79,6 +79,7 @@ const FEATS=[
  {name:"Defensive Duelist",ed:"any",book:"PHB",book24:"XPHB",desc:"Reaction: add your proficiency bonus to AC against one melee hit while wielding a finesse weapon."},
  {name:"Dual Wielder",ed:"any",book:"PHB",book24:"XPHB",desc:"+1 AC while wielding two melee weapons; two-weapon fighting with non-light weapons; draw two weapons at once."},
  {name:"Durable",ed:"any",book:"PHB",book24:"XPHB",fx:[{t:"abl.con",v:1}],desc:"+1 Constitution. Minimum hit-die healing (2014) / advantage on death saves & bonus-action hit die (2024)."},
+ {name:"Eldritch Adept",ed:"2014",book:"TCE",inv:1,desc:"Prerequisite: the Spellcasting or Pact Magic feature. You learn one Eldritch Invocation (one with a prerequisite only if you are a Warlock who meets it)."},
  {name:"Elemental Adept",ed:"any",book:"PHB",book24:"XPHB",desc:"Spells ignore resistance to a chosen damage type; treat 1s on damage dice as 2s for that type."},
  {name:"Grappler",ed:"any",book:"PHB",book24:"XPHB",srd:true,desc:"Advantage on attacks vs a creature you grapple; grapple as part of an unarmed strike (2024: +1 Str or Dex)."},
  {name:"Great Weapon Master",ed:"any",book:"PHB",book24:"XPHB",desc:"Bonus-action attack on crit/kill (2014: optional −5 to hit/+10 damage; 2024: +1 Str, add prof to heavy-weapon damage)."},

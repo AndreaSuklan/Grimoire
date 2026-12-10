@@ -1932,6 +1932,91 @@ function runSelfTests(){
     eq(c.pending.length,2);eq(c.pending[1].dS,20);eq(c.pending[1].dC,0);eq(c.pending[1].mode,"known");eq(c.pending[1].maxLv,9);
     ok(c.pending.every(p=>typeof p.id==="string"&&p.id),"ids");
     eq(JSON.stringify(migrate({name:"Q",abilities:{},classes:[{name:"Wizard",level:1}],pending:"nope"}).pending),"[]");});
+
+  /* ---- Eldritch Invocations (v46) ---- */
+  const wl=(lv,ed,more)=>mk(x=>{x.edition=ed||"2014";x.classes=[{name:"Warlock",subclass:"",level:lv}];x.abilities.cha=16;x.spellcasting.ability="cha";if(more)more(x);});
+  const invX=(n,ed)=>INVOCATIONS.find(x=>x.name===n&&x.ed===(ed||"2014"));
+  t("invocations: how many you know follows the Warlock table of each edition",()=>{
+    eq(invKnownMax(wl(1)),0,"2014 level 1: none");eq(invKnownMax(wl(2)),2);eq(invKnownMax(wl(5)),3);eq(invKnownMax(wl(20)),8);
+    eq(invKnownMax(wl(1,"2024")),1,"2024 level 1: one");eq(invKnownMax(wl(2,"2024")),3);eq(invKnownMax(wl(20,"2024")),10);
+    eq(invKnownMax(mk(x=>{x.classes=[{name:"Wizard",subclass:"",level:5}];})),0,"not a Warlock");
+    eq(invKnownMax(wl(9),3),2,"judged at the level being reached");});
+  t("invocations: data has both editions, a book on every entry, and text only for SRD ones",()=>{
+    ok(INVOCATIONS.length>=80,"all of them");ok(INVOCATIONS.every(x=>SOURCES[x.book]),"known books");
+    ok(INVOCATIONS.every(x=>x.srd||!x.desc),"no book text for non-SRD invocations");
+    ok(invX("Agonizing Blast","2014")&&invX("Agonizing Blast","2024"),"both editions");
+    eq(PACT_BOONS.filter(x=>x.srd).map(x=>x.name).sort().join(),"Pact of the Blade,Pact of the Chain,Pact of the Tome");
+    eq(invByRef(invRefOf(invX("Thirsting Blade"))).name,"Thirsting Blade");eq(invByRef("Nope|PHB"),null);});
+  t("invocations: prerequisites are a hard block (level, pact, spell, other invocation); house rules lift them",()=>{
+    const c=wl(2);
+    eq(invProblem(c,invX("Thirsting Blade")),"Warlock level 5");
+    eq(invProblem(c,invX("Agonizing Blast")),"Eldritch Blast","needs the cantrip");
+    c.spellcasting.spells.push({id:"eb",name:"Eldritch Blast",level:0});eq(invProblem(c,invX("Agonizing Blast")),"");
+    c.classes[0].level=5;eq(invProblem(c,invX("Thirsting Blade")),"Pact of the Blade");
+    c.features.push({id:"pb",name:"Pact of the Blade",source:"pactboon",invRef:"Pact of the Blade|PHB",effects:[]});
+    eq(invProblem(c,invX("Thirsting Blade")),"");
+    eq(invProblem(c,invX("Book of Ancient Secrets")),"Pact of the Tome");
+    const a=mk(x=>{x.classes=[{name:"Wizard",subclass:"",level:5}];});
+    eq(invProblem(a,invX("Armor of Shadows")),"","no prerequisite: anyone with a free slot");
+    eq(invProblem(a,invX("Agonizing Blast")),"needs Warlock levels");
+    const h=wl(2,"2014",x=>{x.houseRules=true;});_invWl=2;_invSwap=null;
+    learnInvocation(invRefOf(invX("Thirsting Blade")));ok(h.features.some(f=>f.name==="Thirsting Blade"),"house rules: allowed");});
+  t("invocations: learning one adds a feature with its source, its spells and its bonus",()=>{
+    const c=wl(2,"2014",x=>{x.spellcasting.spells.push({id:"eb",name:"Eldritch Blast",level:0,school:"Evocation"});
+      x.attacks.push({name:"Eldritch Blast",kind:"spell",useCasting:true,spellRef:"eb",spellLevel:0,dmgParts:[{d:"1d10",t:"force"}]});});
+    _invWl=2;_invSwap=null;
+    eq(attackDmgExtra(c,c.attacks[0]),0,"before");
+    learnInvocation(invRefOf(invX("Agonizing Blast")));
+    const f=c.features.find(x=>x.source==="invocation");ok(f&&f.invRef==="Agonizing Blast|PHB","feature with its reference");
+    eq(attackDmgExtra(c,c.attacks[0]),3,"Charisma to Eldritch Blast damage");
+    ok(bonusDetail(c,"dmg.spell",{atk:true,spell:"Eldritch Blast"}).some(b=>b.src.startsWith("Agonizing Blast")),"its own named line");
+    learnInvocation(invRefOf(invX("Armor of Shadows")));
+    ok(c.spellcasting.spells.some(s=>s.name==="Mage Armor"&&s.fromFeat),"Mage Armor granted");
+    eq(invOpen(c),0,"both slots used");const n=c.features.length;
+    learnInvocation(invRefOf(invX("Beguiling Influence")));eq(c.features.length,n,"no free slot: refused");
+    eq(featureBook(c,f).id,"PHB");});
+  t("invocations: replacing one removes it and its spells; one that others need can't be replaced",()=>{
+    const c=wl(7);c.features.push({id:"pb",name:"Pact of the Blade",source:"pactboon",invRef:"Pact of the Blade|PHB",effects:[]});
+    _invWl=7;_invSwap=null;
+    learnInvocation(invRefOf(invX("Armor of Shadows")));learnInvocation(invRefOf(invX("Thirsting Blade")));
+    const ar=c.features.find(f=>f.name==="Armor of Shadows");
+    _invSwap=ar.id;learnInvocation(invRefOf(invX("Beguiling Influence")));
+    ok(!c.features.includes(ar),"swapped out");ok(!c.spellcasting.spells.some(s=>s.name==="Mage Armor"),"its spell goes too");
+    eq(c.skills.persuasion,1,"Beguiling Influence: proficiency");
+    pickPactBoon("Pact of the Tome|PHB");ok(c.features.some(f=>f.name==="Pact of the Blade"),"Thirsting Blade still needs the Blade");});
+  t("invocations: 2024 repeatable ones pick a cantrip and can be taken again",()=>{
+    const c=wl(2,"2024",x=>{x.spellcasting.spells.push({id:"eb",name:"Eldritch Blast",level:0},{id:"fb",name:"Fire Bolt",level:0});});
+    _invWl=2;_invSwap=null;const r=invRefOf(invX("Agonizing Blast","2024"));
+    learnInvocation(r,"Fire Bolt");learnInvocation(r,"Eldritch Blast");
+    eq(c.features.filter(f=>f.source==="invocation").map(f=>f.name).join(),"Agonizing Blast (Fire Bolt),Agonizing Blast (Eldritch Blast)");
+    eq(c.features[c.features.length-1].effects[0].on.name,"Eldritch Blast");});
+  t("invocations: Eldritch Adept and the feature editor add to the count",()=>{wtReset();
+    const c=mk(x=>{x.edition="2014";x.classes=[{name:"Wizard",subclass:"",level:4}];});
+    applyFeat(FEATS.find(f=>f.name==="Eldritch Adept"),{});
+    eq(invKnownMax(c),1);eq(invOpen(c),1);
+    _invWl=0;_invSwap=null;learnInvocation(invRefOf(invX("Armor of Shadows")));eq(invOpen(c),0);
+    const f=c.features.find(x=>x.name==="Eldritch Adept");eq(f.grants.invocations,1);
+    openModal=real.openModal;const i=c.features.indexOf(f);
+    try{_ftDraft=null;editFeature(i);eq($("#ft_inv").value,"1","editor shows it");$("#ft_inv").value="2";saveFeature(i);}finally{real.closeModal();openModal=()=>{};}
+    eq(c.features[i].grants.invocations,2,"editor saves it");eq(invKnownMax(c),2);wtReset();});
+  t("walkthrough: a 2014 Warlock picks a Pact Boon at 3 and invocations at each level; skipped ones show as pending",()=>{wtReset();
+    const c=wl(3,"2014",x=>{x.dontAsk.hpLevelUp="avg";x.classes[0].subclass="The Fiend";});
+    startWalkthrough(c,{levels:{Warlock:1}});
+    ok(_wt.steps.some(s=>s.key==="Warlock|3"&&s.kind==="boon"),"Pact Boon at 3");
+    ok(_wt.steps.filter(s=>s.kind==="invocations").length===2,"invocations at 2 and 3");
+    wtSkip("all");eq(_wt,null);
+    const P=pendingList(c);ok(P.some(x=>x.kind==="boon"),"Pact Boon pending");ok(P.some(x=>x.kind==="invocations"&&/choose 2/.test(x.label)),"2 invocations pending");
+    const d=wl(3,"2024");startWalkthrough(d,{levels:{Warlock:2}});ok(!_wt.steps.some(s=>s.kind==="boon"),"2024: pacts are invocations");wtReset();});
+  t("invocations: references and grants survive any JSON",()=>{
+    const c=migrate({name:"I",abilities:{},classes:[{name:"Warlock",level:2}],features:[
+      {name:"A",source:"invocation",invRef:"Agonizing Blast|PHB",grants:{invocations:"3"}},{name:"B",invRef:{x:1},grants:{invocations:99}},{name:"C",grants:{invocations:-2}}]});
+    eq(c.features[0].invRef,"Agonizing Blast|PHB");eq(c.features[0].grants.invocations,3);
+    eq(c.features[1].invRef,undefined);eq(c.features[1].grants.invocations,10);eq(c.features[2].grants,undefined);});
+  t("editing a feature keeps where it came from (race, background, invocation)",()=>{
+    const c=mk(x=>{x.features.push({id:"r",name:"Darkvision",source:"race",effects:[]},{id:"i",name:"Agonizing Blast",source:"invocation",invRef:"Agonizing Blast|PHB",effects:[]});});
+    openModal=real.openModal;
+    try{[0,1].forEach(i=>{_ftDraft=null;editFeature(i);saveFeature(i);});}finally{real.closeModal();openModal=()=>{};}
+    eq(c.features[0].source,"race");eq(c.features[1].source,"invocation");eq(c.features[1].invRef,"Agonizing Blast|PHB");});
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;

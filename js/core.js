@@ -88,7 +88,14 @@ function subclassOfFeature(c,f){if(!c||!f||!f.cls)return null;
   const sub=findSubClass(ed,k.name,k.subclass);
   return f.ph||(sub&&(sub.features||[]).some(x=>x.name===nm))?k:null;}
 /* Link for a feature that comes from a non-SRD subclass */
-function featureRefUrl(c,f){const k=subclassOfFeature(c,f);return k?subclassRefUrl(c.edition,f.cls,k.subclass):null;}
+function featureRefUrl(c,f){if(f&&f.invRef)return invRefUrl(invByRef(f.invRef));
+  const k=subclassOfFeature(c,f);return k?subclassRefUrl(c.edition,f.cls,k.subclass):null;}
+/* Eldritch Invocations and Pact Boons: a stable reference "Name|BOOK" (the same name exists in several books) */
+function invRefOf(x){return x?x.name+"|"+x.book:"";}
+function invByRef(ref){const [n,b]=String(ref||"").split("|");return [...INVOCATIONS,...PACT_BOONS].find(x=>x.name===n&&x.book===b)||null;}
+/* Link for a non-SRD invocation (SRD ones carry their text) */
+function invRefUrl(x){if(!x||x.srd)return null;
+  return refSite()==="ddb"?"https://www.dndbeyond.com/classes/warlock":"https://5e.tools/optionalfeatures.html#"+encodeURIComponent(x.name.toLowerCase())+"_"+x.book.toLowerCase();}
 /* Link for a non-SRD subclass (its page on the reference site); null for SRD and unknown subclasses */
 function subclassRefUrl(ed,cls,sub){ed=ed||"2014";const ns=normSub(sub);
   if(!ns||(SRD_SUBS[ed]||[]).includes(ns))return null;
@@ -141,13 +148,14 @@ function featureBook(c,f){if(!c||!f)return null;const ed=c.edition||"2014";
   if(f.source==="race")return raceBook(findRace(c.race));
   if(f.source==="background")return backgroundBook(findBackground(c.background));
   if(f.source==="feat")return featBook(featByName(f.name,ed),ed);
+  if(f.invRef){const x=invByRef(f.invRef);return x?bookRef(x.book,x.srd):null;}
   if(f.cls){const k=subclassOfFeature(c,f);return k?subclassBook(ed,k.name,k.subclass):classBook(ed,f.cls);}
   return null;}
 /* Every book some component in the app comes from, for the "My books" setting */
 function usedBooks(){const s=new Set(["PHB","XPHB","DMG"]);
   Object.values(SUBCLASS_5ET).forEach(a=>{const m=/_([A-Za-z0-9-]+)=b1$/.exec(a);if(m)s.add(sourceId(m[1]));});
   Object.keys(SPELL_SOURCES_5ET).forEach(k=>s.add(sourceId(k)));
-  [...RACES,...FEATS,...BACKGROUNDS].forEach(x=>{s.add(sourceId(x.book));s.add(sourceId(x.book24));});
+  [...RACES,...FEATS,...BACKGROUNDS,...INVOCATIONS,...PACT_BOONS].forEach(x=>{s.add(sourceId(x.book));s.add(sourceId(x.book24));});
   CLASSES.forEach(k=>["2014","2024"].forEach(ed=>{const b=classBook(ed,k);if(b)s.add(b.id);}));
   s.delete("");const order=Object.keys(SOURCES);return [...s].sort((a,b)=>order.indexOf(a)-order.indexOf(b));}
 function refLinkHtml(url){return url?`<a class="reflink" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Open on ${refSiteName()}">📖</a>`:"";}
@@ -673,7 +681,9 @@ function migrate(c){ /* upgrade older saves in place — must survive partial, o
     if(f.grants){
       f.grants.spells=_arr(f.grants.spells,[]).filter(x=>typeof x==="string"?x.trim():(x&&x.name));
       f.grants.summons=_arr(f.grants.summons,[]).filter(x=>x&&x.name);
-      if(!f.grants.spells.length&&!f.grants.summons.length)delete f.grants;}
+      const inv=Math.max(0,Math.min(10,Math.floor(+f.grants.invocations)||0));if(inv)f.grants.invocations=inv;else delete f.grants.invocations;
+      if(!f.grants.spells.length&&!f.grants.summons.length&&!inv)delete f.grants;}
+    if(f.invRef!==undefined&&!(typeof f.invRef==="string"&&f.invRef.length<120))delete f.invRef;
     if(f.uses&&!f.recharge)f.recharge="long";
     if(!f.effects)f.effects=autoEffects(f.name,f.desc);
     if(Array.isArray(f.effects))f.effects.forEach(fxSanitize);
