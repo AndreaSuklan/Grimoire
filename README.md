@@ -56,6 +56,17 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v37 — rules fixes
+
+- **Uses follow the right class level.** Rage, Lay on Hands, Action Surge, Indomitable, Portent and Channel Divinity count the level of their own class, not your total level (Barbarian 3 / Fighter 14 has 3 Rages, not 6). In any class feature's formula, `level` now means that class's level. In feats, races and custom entries it still means your character level.
+- **Spell slots.** 2014 Paladins and Rangers get their first slots at level 2. 2024 multiclassing rounds Paladin/Ranger levels up. Eldritch Knights and Arcane Tricksters get their slots automatically (Intelligence). One casting class plus non-casting classes uses that class's own table.
+- **Ability scores stop at 20** for ASIs, feats and racial increases (🎲 House rules lifts this to 30, and Primal Champion raises Str/Con to 24). Magic items still add on top. New effects: "becomes (if higher)" for Amulet of Health, Gauntlets of Ogre Power, Headband of Intellect and the Belts of Giant Strength, which now set the score themselves. "Maximum +" raises the cap. The Amulet of Health no longer adds its note to the description every time the app starts.
+- **Initiative** is a Dexterity check: Jack of All Trades and Dexterity-check bonuses now count.
+- **Monk Unarmored Defense** no longer applies while you hold a shield.
+- **Long rest** ends buffs before restoring HP, so a buff's extra maximum doesn't stay.
+- **Concentration:** starting a new concentration spell dismisses the previous spell's summons.
+- **Built-in buffs:** Bane needs concentration. Haste doubles your speed through a new "Speed multiplier" effect.
+
 ### New in v36 — hit points and hit dice follow your levels
 
 - **Max HP is calculated.** New characters start with the full hit die + CON. Every new level asks for its hit points, pre-filled with the fixed average (🎲 rolls instead). Tick "don't ask again" to always take the average. Constitution changes count for every level, and each level gives at least 1 HP. Tap the HP card's ⓘ to see the sum, edit rolls or add an adjustment.
