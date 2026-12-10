@@ -56,6 +56,12 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v38 — damage that knows your defenses, and dying by the rules
+
+- **💥 Damage…** now asks for the amount, and optionally the damage type and where it came from (nonmagical weapon or natural attack, magic weapon, spell, other). Your resistances, immunities and vulnerabilities are applied and shown line by line before you confirm. Type names are matched without caring about case or spaces. With no type picked, it lists the defenses you have. Defenses written as free text are shown as a reminder to check yourself. Tick "just ask for the amount" to go back to the quick prompt (reset in ⚙️ → Remembered answers).
+- **Defenses limited to a source:** effects and the Resistances & Immunities editor can say "only from nonmagical attacks" or "only from spells", or cover all damage at once. Rage's resistance is now real bludgeoning, piercing and slashing resistance, not text.
+- **Taking damage at 0 HP** adds a death-save failure (two on a critical hit). **Massive damage** kills outright: what's left after reaching 0 HP is at least your max HP, or any hit at 0 HP that big. ↩ Undo restores the death saves too.
+
 ### New in v37 — rules fixes
 
 - **Uses follow the right class level.** Rage, Lay on Hands, Action Surge, Indomitable, Portent and Channel Divinity count the level of their own class, not your total level (Barbarian 3 / Fighter 14 has 3 Rages, not 6). In any class feature's formula, `level` now means that class's level. In feats, races and custom entries it still means your character level.

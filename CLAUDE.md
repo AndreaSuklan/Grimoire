@@ -99,6 +99,7 @@ An effect is `{t, v, on?, ab?, dt?, dType?, ed?, when?}`:
   or dice (`"1d6"`, `"-1d4"`, damage targets only). Dice are rolled with the damage, never added to flat totals.
 - `on` scope: `{k:"self"}` (carrying item), `{k:"item",id}`, `{k:"spell",name}`, `{k:"school",v}`, `{k:"cantrip"}`,
   `{k:"ask",what}` (buff target picked when switched on). A broken scope matches nothing, never everything.
+- `from` on resist/immune/vuln: "nonmagical" | "spell" (`DMG_SOURCES`), applied by `damageAfterDefenses()` only when the damage source is known; `resist.all` etc. cover every type. All defenses in one list: `defenseEntries()`.
 - `ab` only for attacks using that ability (Rage: str); `dt` damage-type filter; `dType` damage type of dice;
   `ed` edition-only; `when` "armored"|"unarmored".
 
