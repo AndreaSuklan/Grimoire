@@ -10,7 +10,8 @@ const EFFECT_GROUPS=[
  ["Combat",[["ac","Armor Class"],["init","Initiative"],["speed","Speed"],["speedmul","Speed multiplier (×)"],["hpmax","Max HP"],["passive","Passive senses"],
   ["atk.all","All weapon attack rolls"],["atk.melee","Melee attack rolls"],["atk.ranged","Ranged attack rolls"],
   ["dmg.all","All weapon damage"],["dmg.melee","Melee damage"],["dmg.ranged","Ranged damage"],
-  ["dmg.any","Any attack damage (weapons, spells, abilities that hit)"]]],
+  ["dmg.any","Any attack damage (weapons, spells, abilities that hit)"],
+  ["crit","Critical hit range (lower by N: 1 = crit on 19–20)"],["dmg.smite","Smite damage (Divine Smite)"]]],
  ["Spellcasting",[["spell.dc","Spell save DC"],["spell.atk","Spell attack rolls"],["dmg.spell","Spell damage (Spell attacks)"]]],
  ["Abilities (damaging features)",[["ability.dc","Ability save DC"],["ability.atk","Ability attack rolls"],["dmg.ability","Ability damage"]]],
  ["Healing",[["heal","Healing you give (Healing section)"]]],
@@ -27,11 +28,20 @@ const KNOWN_EFFECTS=[
  {re:/jack of all trades/i,e:[]},
  {re:/^alert$/i,e:[{t:"init",v:5}]},
  {re:/^tough$/i,e:[{t:"hpmax",v:"2*level"}]},
+ {re:/^(improved divine smite|radiant strikes)$/i,e:[{t:"dmg.melee",v:"1d8",dType:"radiant"}]},
  {re:/^primal champion$/i,e:[{t:"abl.str",v:4},{t:"abl.con",v:4},{t:"ablmax.str",v:4},{t:"ablmax.con",v:4}]}];
 /* Class+edition specific uses (overrides KNOWN_USES). recharge "short1" = regain 1 use on a short rest */
 const CLASS_USES={
  "Paladin|Channel Divinity":{"2014":{uses:1,recharge:"short"},"2024":{uses:"paladin>=11?3:2",recharge:"short1"}},
- "Cleric|Channel Divinity":{"2014":{uses:"cleric>=18?3:cleric>=6?2:1",recharge:"short"},"2024":{uses:"cleric>=18?4:cleric>=6?3:2",recharge:"short1"}}};
+ "Cleric|Channel Divinity":{"2014":{uses:"cleric>=18?3:cleric>=6?2:1",recharge:"short"},"2024":{uses:"cleric>=18?4:cleric>=6?3:2",recharge:"short1"}},
+ /* uses 0 = unlimited (no counter): 2014 Rage at Barbarian 20, 2014 Wild Shape at Druid 20 (Archdruid) */
+ "Barbarian|Rage":{"2014":{uses:"barbarian>=20?0:barbarian>=17?6:barbarian>=12?5:barbarian>=6?4:barbarian>=3?3:2",recharge:"long"},"2024":{uses:"barbarian>=17?6:barbarian>=12?5:barbarian>=6?4:barbarian>=3?3:2",recharge:"short1"}},
+ /* shortFrom: from that class level the feature recharges on a short rest (Font of Inspiration, Bard 5) */
+ "Bard|Bardic Inspiration":{"2014":{uses:"max(1,cha)",recharge:"long",shortFrom:5},"2024":{uses:"max(1,cha)",recharge:"long",shortFrom:5}},
+ "Fighter|Second Wind":{"2014":{uses:1,recharge:"short"},"2024":{uses:"fighter>=10?4:fighter>=4?3:2",recharge:"short1"}},
+ "Druid|Wild Shape":{"2014":{uses:"druid>=20?0:2",recharge:"short"},"2024":{uses:"druid>=17?4:druid>=6?3:2",recharge:"short1"}},
+ /* 2024: one free Divine Smite per long rest */
+ "Paladin|Paladin's Smite":{"2014":{uses:1,recharge:"long"},"2024":{uses:1,recharge:"long"}}};
 /* Features guaranteed even if the SRD library misses them */
 const EXTRA_CLASS_FEATURES={
  Paladin:[{name:"Channel Divinity",levels:[3],slotCast:false,

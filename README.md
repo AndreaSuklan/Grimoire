@@ -56,6 +56,13 @@ An offline-first Progressive Web App (PWA) for managing D&D 5e characters on And
 - **Oath of the Ancients built in**: full feature scaffold with mechanical summaries (paraphrased — paste your book's exact text via ✏️ if preferred), Channel Divinity options, Aura of Warding as an automatic custom resistance, Undying Sentinel/Elder Champion uses, and **oath spells auto-added as always prepared** (Ancients, Devotion and Vengeance lists — all SRD spells) once the SRD library is downloaded.
 - **Channel Divinity card** in the Spells tab: shared uses as gold pips, with your oath/domain options listed under it, each spending the shared pool. Options are added automatically for all official oaths & domains (SRD text auto-fills; the rest scaffold a paste-your-text entry). Homebrew options via ＋ Option.
 
+### New in v43 — critical hits, Smite, Sneak Attack
+
+- **Critical hits.** An attack roll in your crit range shows CRIT! and offers 🎲 Roll damage right there. Crit damage doubles every die (weapon, spell, Hex, Smite, Sneak Attack) but not flat bonuses. Champions crit on 19–20 from level 3 and 18–20 from level 15, and a new "Critical hit range" effect covers homebrew. On 2014 rules, Brutal Critical and Savage Attacks add their extra weapon dice.
+- **Roll damage asks about extras, only when one could apply:** critical hit, ✨ Smite (pick the slot; pact slots and the 2024 free cast count; tick undead/fiend for +1d8), 🗡️ Sneak Attack (Rogues, finesse or ranged weapons). Each has "don't ask again" for this character (reset in ⚙️), and 💥 on the attack opens the step any time.
+- **Smite damage effect:** any feature, item or buff can add dice or a flat bonus to Smite, shown as its own line. Paladin 11's extra 1d8 radiant on melee hits (Improved Divine Smite / Radiant Strikes) is automatic.
+- **Uses:** Bardic Inspiration recharges on a short rest from Bard 5 (Font of Inspiration); 2024 Second Wind (2/3/4) and Wild Shape (2/3/4) scale and regain one use on a short rest; 2024 Rage regains one on a short rest; 2014 Rage and Wild Shape become unlimited at level 20; 2024 Paladin's Smite tracks its free cast.
+
 ### New in v42 — code split by tab
 
 - The app logic moved out of `index.html` into `js/*.js`, one file per area (core, effects engine, app shell, levels, and one per tab), so changes are smaller and easier to review. Everything is cached for offline use as before. Nothing changes in how the app works.

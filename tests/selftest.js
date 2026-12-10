@@ -1728,6 +1728,84 @@ function runSelfTests(){
       compEditor(0);$("#cp_name").value="Pixie";compSave(0);eq(c.concentration,"Pixie");
     }finally{openModal=keepO;setTab=kt;real.closeModal();}});
 
+  /* ---- v43 crits, Smite, Sneak Attack, uses tables ---- */
+  const sword=(x,extra)=>{x.inventory.items.push({id:"rap",name:"Rapier",cat:"Weapon",qty:1,equipped:true,weapon:{parts:[{d:"1d8",t:"piercing"}],kind:"melee",finesse:true},effects:[]});
+    x.attacks.push({name:"Rapier",ability:"str",kind:"melee",itemId:"rap",proficient:true,dmgParts:[{d:"1d8",t:"piercing"}],...(extra||{})});};
+  const spyRolls=fn=>{const keep=rollExpr,seen=[];rollExpr=e=>{seen.push(String(e));return {total:1,detail:""};};try{fn();}finally{rollExpr=keep;}return seen;};
+  t("crit range: Champion 19 then 18 on weapons, the generic effect lowers it, spells stay at 20",()=>{
+    const c=mk(x=>{x.classes=[{name:"Fighter",level:15}];sword(x);x.attacks.push({name:"Bolt",kind:"spell",dmgParts:[{d:"1d10",t:"fire"}]});
+      x.features.push({name:"Improved Critical",cls:"Fighter",effects:[]});});
+    eq(critRange(c,c.attacks[0]),19);eq(critRange(c,c.attacks[1]),20,"spell attacks: Champion is weapons only");
+    c.features.push({name:"Superior Critical",cls:"Fighter",effects:[]});eq(critRange(c,c.attacks[0]),18);
+    c.features.push({name:"Homebrew",effects:[{t:"crit",v:1}]});eq(critRange(c,c.attacks[0]),17);eq(critRange(c,c.attacks[1]),19);});
+  t("a roll in the crit range ticks the damage step; a crit doubles every die, not flat bonuses",()=>{
+    const c=mk(x=>{x.classes=[{name:"Fighter",level:3}];x.abilities.str=16;sword(x,{addAbility:true});x.features.push({name:"Improved Critical",cls:"Fighter",effects:[]});
+      x.activeBuffs=["Hex"];});
+    const kd=rollDie;rollDie=()=>19;try{rollAttackHit(0);}finally{rollDie=kd;}
+    eq(_lastAtkRoll.crit,true,"19 crits for a Champion");
+    let asked=0;const keepO=openModal;openModal=()=>{asked++;};try{rollAttackDamage(0);}finally{openModal=keepO;}
+    eq(asked,1,"a crit opens the damage step");
+    c.dontAsk.critAsk=true; /* "don't ask again": crits are applied automatically */
+    const seen=spyRolls(()=>rollAttackDamage(0));
+    ok(seen.includes("2d8"),"weapon die doubled: "+seen.join(" "));ok(seen.includes("+2d6"),"Hex doubled too");
+    eq(_lastAtkRoll,null,"the crit is used up");
+    const again=spyRolls(()=>rollAttackDamage(0));ok(again.includes("1d8")&&!again.includes("2d8"),"next roll is normal");});
+  t("2014 crit riders: Brutal Critical by Barbarian level, Savage Attacks; none in 2024",()=>{
+    const c=mk(x=>{x.edition="2014";x.classes=[{name:"Barbarian",level:13}];x.attacks.push({name:"Greataxe",ability:"str",kind:"melee",dmgParts:[{d:"1d12",t:"slashing"}]});
+      x.features.push({name:"Brutal Critical",cls:"Barbarian",effects:[]},{name:"Savage Attacks",effects:[]});});
+    eq(critRiders(c,c.attacks[0]).map(r=>r.dice).join(),"2d12,1d12");
+    const seen=spyRolls(()=>rollAttackDamage(0,undefined,{crit:true}));ok(seen.includes("2d12")&&seen.includes("1d12"),seen.join(" "));
+    c.edition="2024";eq(critRiders(c,c.attacks[0]).length,0);});
+  t("Smite dice: 2d8 +1d8 per level, 2014 capped at 5d8, +1d8 against undead or fiends",()=>{
+    const c14={edition:"2014"},c24={edition:"2024"};
+    eq(smiteDice(c14,1,false),"2d8");eq(smiteDice(c14,4,false),"5d8");eq(smiteDice(c14,5,false),"5d8");eq(smiteDice(c14,4,true),"6d8");
+    eq(smiteDice(c24,5,false),"6d8");});
+  t("Smite: Paladins only, melee weapons only, spends the slot you pick; 2024 free cast first",()=>{
+    const c=mk(x=>{x.edition="2014";x.classes=[{name:"Paladin",level:5}];sword(x);x.attacks.push({name:"Bow",ability:"dex",kind:"ranged",dmgParts:[{d:"1d8",t:"piercing"}]});
+      x.spellcasting.slots[1]={max:4,used:0};x.spellcasting.slots[2]={max:2,used:0};});
+    eq(smiteInfo(c,c.attacks[0]),null,"no Divine Smite feature, no smite");
+    c.features.push({name:"Divine Smite",cls:"Paladin",effects:[]});
+    eq(smiteInfo(c,c.attacks[0]).opts.map(o=>o.key).join(),"s1,s2");eq(smiteInfo(c,c.attacks[1]),null,"not with a bow");
+    c.features.push({name:"Bless the blade",effects:[{t:"dmg.smite",v:"1d4",dType:"radiant"}]});
+    const seen=spyRolls(()=>rollAttackDamage(0,undefined,{smite:"s2",undead:true}));
+    eq(c.spellcasting.slots[2].used,1,"slot spent");ok(seen.includes("4d8"),"2d8+1d8 (level 2) +1d8 undead: "+seen.join(" "));ok(seen.includes("+1d4"),"Smite damage effect added");
+    const d=mk(x=>{x.edition="2024";x.classes=[{name:"Paladin",level:2}];sword(x);x.spellcasting.slots[1]={max:2,used:0};
+      x.features.push({name:"Paladin's Smite",cls:"Paladin",uses:1,recharge:"long",effects:[]});});
+    const info=smiteInfo(d,d.attacks[0]);eq(info.opts[0].key,"f");
+    rollAttackDamage(0,undefined,{smite:"f"});eq(d.features[0].usesLeft,0);eq(d.spellcasting.slots[1].used,0,"free cast spends no slot");
+    eq(smiteInfo(d,d.attacks[0]).opts.map(o=>o.key).join(),"s1","free cast used up");});
+  t("Sneak Attack: Rogues with finesse or ranged weapons, half the Rogue level in d6",()=>{
+    const c=mk(x=>{x.classes=[{name:"Rogue",level:5}];sword(x);x.attacks.push({name:"Club",ability:"str",kind:"melee",dmgParts:[{d:"1d4",t:"bludgeoning"}]},
+      {name:"Shortbow",ability:"dex",kind:"ranged",dmgParts:[{d:"1d6",t:"piercing"}]});x.features.push({name:"Sneak Attack",cls:"Rogue",effects:[]});});
+    eq(sneakDice(c,c.attacks[0]),"3d6","finesse rapier");eq(sneakDice(c,c.attacks[1]),null,"club isn't finesse");eq(sneakDice(c,c.attacks[2]),"3d6","ranged");
+    const seen=spyRolls(()=>rollAttackDamage(2,undefined,{sneak:true,crit:true}));ok(seen.includes("6d6"),"doubled on a crit: "+seen.join(" "));
+    const b=mk(x=>{x.classes=[{name:"Barbarian",level:5}];sword(x);});eq(sneakDice(b,b.attacks[0]),null,"not a Rogue");});
+  t("the damage step asks only when something applies, and 'don't ask again' is remembered",()=>{
+    let opened=0;const keepO=openModal;openModal=()=>{opened++;};
+    try{const c=mk(x=>{x.classes=[{name:"Rogue",level:3}];sword(x);x.features.push({name:"Sneak Attack",cls:"Rogue",effects:[]});});
+      rollAttackDamage(0);eq(opened,1,"Sneak Attack possible: asks");
+      c.dontAsk.sneakAsk=true;spyRolls(()=>rollAttackDamage(0));eq(opened,1,"remembered: rolls straight away");
+      const b=mk(x=>{x.classes=[{name:"Barbarian",level:3}];sword(x);});spyRolls(()=>rollAttackDamage(0));eq(opened,1,"a Barbarian is never asked");
+    }finally{openModal=keepO;}
+    const keep2=openModal;openModal=real.openModal;
+    try{const c=mk(x=>{x.classes=[{name:"Rogue",level:3}];sword(x);x.features.push({name:"Sneak Attack",cls:"Rogue",effects:[]});});
+      extrasModal(0);$("#xSneak").checked=true;$$(".xAsk").find(b=>b.value==="sneakAsk").checked=true;
+      const seen=spyRolls(()=>extrasRoll(0));ok(seen.includes("2d6"),"Sneak Attack rolled");eq(c.dontAsk.sneakAsk,true);
+    }finally{openModal=keep2;real.closeModal();}});
+  t("uses tables: Font of Inspiration, 2024 Second Wind and Wild Shape, Rage",()=>{
+    const bard=lv=>mk(x=>{x.classes=[{name:"Bard",level:lv}];});
+    eq(classUses(bard(4),"Bard","Bardic Inspiration").recharge,"long");eq(classUses(bard(5),"Bard","Bardic Inspiration").recharge,"short");
+    const f=mk(x=>{x.edition="2024";x.classes=[{name:"Fighter",level:4}];x.features.push({name:"Second Wind",cls:"Fighter",...classUses(x,"Fighter","Second Wind"),effects:[]});});
+    eq(maxUses(f,f.features[0]),3);eq(f.features[0].recharge,"short1");
+    const d=mk(x=>{x.edition="2024";x.classes=[{name:"Druid",level:17}];x.features.push({name:"Wild Shape",cls:"Druid",...classUses(x,"Druid","Wild Shape"),effects:[]});});
+    eq(maxUses(d,d.features[0]),4);
+    const r=mk(x=>{x.edition="2014";x.classes=[{name:"Barbarian",level:20}];x.features.push({name:"Rage",cls:"Barbarian",...classUses(x,"Barbarian","Rage"),effects:[]});});
+    eq(maxUses(r,r.features[0]),0,"unlimited at 20 (no counter)");r.classes[0].level=17;eq(maxUses(r,r.features[0]),6);
+    eq(classUses(mk(x=>{x.edition="2024";}),"Barbarian","Rage").recharge,"short1");});
+  t("Paladin 11: Improved Divine Smite / Radiant Strikes add 1d8 radiant to melee hits",()=>{
+    const fx=autoEffects("Improved Divine Smite","");eq(fx[0].t,"dmg.melee");eq(fx[0].v,"1d8");eq(fx[0].dType,"radiant");
+    eq(autoEffects("Radiant Strikes","")[0].v,"1d8");});
+
   }finally{
     cancelHp(); /* never leave a timer that would fire against the restored db */
     save=real.save;toast=real.toast;openModal=real.openModal;closeModal=real.closeModal;renderTab=real.renderTab;

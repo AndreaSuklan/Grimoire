@@ -94,7 +94,7 @@ function d20Roll(label,modifier,note,meta){
   /* advantage and disadvantage cancel out to a straight roll (PHB) */
   const start=(advice.dis.length&&advice.adv.length)?"normal"
     :advice.dis.length?"dis":advice.adv.length?"adv":"normal";
-  lastRoll={label,modifier,r1,r2,note:note||"",extra,extraTxt:extraTxt.join(" · "),advice};
+  lastRoll={label,modifier,r1,r2,note:note||"",extra,extraTxt:extraTxt.join(" · "),advice,atk:meta.atk,critAt:meta.critAt||20};
   lastRoll.entry=logRoll(label,r1+modifier+extra,"d20 "+r1+" "+fmt(modifier));
   showRoll(start);}
 function showRoll(adv){
@@ -103,7 +103,10 @@ function showRoll(adv){
   let use=r1;if(adv==="adv")use=Math.max(r1,r2);if(adv==="dis")use=Math.min(r1,r2);
   relogRoll(lastRoll.entry,use+modifier+(extra||0),
     (adv==="adv"?"adv ":adv==="dis"?"dis ":"")+"d20 "+(adv==="normal"?use:r1+"/"+r2)+" "+fmt(modifier)+(extra?" "+fmt(extra):""));
-  const crit=use===20?' <span class="good">CRIT!</span>':use===1?' <span class="warn">Nat 1</span>':"";
+  const critAt=lastRoll.critAt||20,isCrit=use>=critAt;
+  const crit=isCrit?' <span class="good">CRIT!</span>'+(use<20?' <span class="dim">('+critAt+'–20)</span>':""):use===1?' <span class="warn">Nat 1</span>':"";
+  const atkI=lastRoll.atk,ca=cur(),atkA=ca&&atkI!==undefined?ca.attacks[atkI]:null;
+  if(atkA)_lastAtkRoll={cid:ca.id,i:atkI,crit:isCrit}; /* the damage step pre-ticks "critical hit" from this */
   const why=[];
   if(advice.dis.length&&advice.adv.length)
     why.push('<span class="dim">'+advice.adv.join(", ")+" vs "+advice.dis.join(", ")+" — they cancel, roll straight</span>");
@@ -119,7 +122,7 @@ function showRoll(adv){
       <button class="pill ${adv==="normal"?"on":""}" onclick="showRoll('normal')">Normal</button>
       <button class="pill ${adv==="adv"?"on":""}" onclick="showRoll('adv')">Advantage</button>
       <button class="pill ${adv==="dis"?"on":""}" onclick="showRoll('dis')">Disadv.</button>
-    </div>`,why.length?9000:6000);}
+    </div>${atkA&&(atkA.dmgParts||[]).length?`<button class="btn ghost small" style="width:100%;margin-top:6px" onclick="rollAttackDamage(${atkI})">🎲 Roll damage${isCrit?" (crit)":""}</button>`:""}`,why.length?9000:6000);}
 function damageRoll(label,expr){const r=rollExpr(expr);
   if(!r){toast("Can't parse dice: "+esc(expr));return;}
   logRoll(label,r.total,r.detail);
