@@ -23,7 +23,9 @@ Desktop; every change arrives as a small pull request.
 
 | File | What |
 | --- | --- |
-| `index.html` | The whole app: CSS, HTML shell, data tables, app logic, self-tests |
+| `index.html` | The app: CSS, HTML shell, app logic |
+| `data/*.js` | Rules data as plain `const` tables, loaded by `<script>` tags before the app, in this order: `rules` (abilities, skills, classes, hit dice, uses formulas, slots, gear, masteries), `effects` (`EFFECT_GROUPS`, `KNOWN_EFFECTS`, `CLASS_USES`, `BUFFS`), `subclasses` (catalog, `BUILTIN_SUBS`, `SUBCLASS_SPELL_DATA`, Channel Divinity), `spells` (SRD class lists, non-SRD levels), `links-5etools` (📖 link ids), `origins` (`RACES`, `FEATS`, `BACKGROUNDS`). A file may use tables from earlier files, never app functions. Big tables are one entry per line |
+| `tests/selftest.js` | The self-test suite, loaded by `index.html` only with `?selftest=1` (never shipped to phones, never cached by the service worker) |
 | `sw.js` | Service worker. `CACHE_VERSION` is the app's **one release number** |
 | `manifest.webmanifest`, `icon-*.png` | PWA install metadata |
 | `tests/run-selftests.js` | Runs the built-in self-tests in headless Chromium (`npm test`) |
@@ -35,6 +37,7 @@ Desktop; every change arrives as a small pull request.
 1. Bump `CACHE_VERSION` in `sw.js` (`grimoire-v34` → `grimoire-v35`) **and** the last line of `index.html`
    (`<!-- Grimoire v35 -->`). Installed phones only pick up new files when the cache name changes.
    CI fails a PR that changes app files without a bump.
+   A new file the app loads needs a `<script src>` tag **and** an entry in `ASSETS` in `sw.js` (CI checks both).
 2. Add or update self-tests (see Testing). Run `npm test`.
 3. Add a "New in v35" section to `README.md` for user-visible changes (older headings say v1.x; the
    number now matches `CACHE_VERSION`).
@@ -45,8 +48,8 @@ Sections start with a banner comment: `grep -n "/\* =\{10,\}" index.html` lists 
 
 | Banner | What lives there |
 | --- | --- |
-| CONSTANTS | abilities, skills, conditions, damage types, classes, hit dice, slot tables, subclass catalog |
-| EFFECTS / FEATS / LEVEL-UP DATA | `EFFECT_GROUPS` (all effect targets), scopes, built-in subclasses (`BUILTIN_SUBS`), subclass spell data, races, feats, backgrounds, `BUFFS` |
+| DATA | pointer to `data/*.js` (the tables themselves) |
+| EFFECT, SCOPE, SUBCLASS AND ORIGIN HELPERS | effect labels and sanitising, scopes (`scopeMatch`), subclass spell lookups, 📖 reference links, class spell filter, race/feat/background editors and prompts |
 | HELPERS | `$`, `esc`, `jstr`, `mod`, `fmt`, `uid`, `toast`, dice (`rollDie`, `rollExpr`) |
 | STATE & STORAGE | `db`, `save`, `load`, `migrate` (upgrades any old/hand-edited save), `newCharacter`, core maths |
 | EFFECTS ENGINE | `evalFormula`, `activeEffects`, `ruleEffects`, `effectsFor`, `bonusFor`/`bonusDetail`/`diceDetail`, buffs, concentration, AC, item enrichment, breakdown popups, effects editor |
@@ -57,7 +60,7 @@ Sections start with a banner comment: `grep -n "/\* =\{10,\}" index.html` lists 
 | MAIN TAB | abilities, HP, attacks (weapon / spell / ability), healing, allies, damage & death saves, rests, defenses |
 | SKILLS / SPELLS / INVENTORY / FEATURES TABS | one renderer and its editors per tab; level-up spell picker; feats, ASI, planner |
 | SRD DATABASE / SRD BROWSERS | IndexedDB cache of the downloaded SRD (Open5e + 5e-bits), library browsers |
-| SELF-TESTS | `runSelfTests()` — only runs with `?selftest=1` |
+| SELF-TESTS | `loadSelfTests()` — with `?selftest=1`, loads `tests/selftest.js` and runs `runSelfTests()` |
 | INIT | `load()` → `loadSrd()` → open last character → register service worker |
 
 Everything is a global function (inline `onclick="…"` handlers call them by name), so keep new code global too.
@@ -123,15 +126,15 @@ belongs in `ruleEffects` so it shows up in every breakdown for free.
 - **Never fail silently:** `reportError` / `toast` for problems; destructive actions `confirm()` first;
   cancelling must cost nothing (ask before spending a slot or a use).
 - **Modals:** `openModal(html)` / `closeModal()`; level-up prompts queue with `qPush` / `qNext`.
-- **Rules data** lives in the data tables, not in logic. Uses formulas: `KNOWN_USES`, `CLASS_USES` (edition-aware).
+- **Rules data** lives in the `data/*.js` tables, not in logic. Uses formulas: `KNOWN_USES`, `CLASS_USES` (edition-aware).
 
 ## Testing
 
-- Built-in suite: `runSelfTests()` in `index.html`. Add tests with `t("what it guards", () => { … })`,
+- Suite: `runSelfTests()` in `tests/selftest.js` (a classic script sharing the app's globals). Add tests with `t("what it guards", () => { … })`,
   using `mk(c => { … })` for a fresh character and `eq` / `ok` / `rng` asserts. Side effects (save, toast,
   modals, confirm, prompt) are stubbed; the real `db` is restored afterwards.
 - Run: `npm install` once, then `npm test` (headless Chromium, exits non-zero on any failure or page error).
-  Or open `index.html?selftest=1` in a browser served over http.
+  Or open `index.html?selftest=1` in a browser served over http (the test file is fetched, so `file://` won't do).
 - Ad-hoc probing with Playwright: app functions are globals, so `page.evaluate(() => { const c = migrate(newCharacter()); … })` works.
   `syncClassFeatures` needs `SRD.classes` set (e.g. `{}`) when the library isn't downloaded.
 - From the cloud container, `api.open5e.com` is blocked; `raw.githubusercontent.com` works.

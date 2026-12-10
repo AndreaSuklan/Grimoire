@@ -1,8 +1,10 @@
 /* Grimoire service worker.
    HOW UPDATES WORK: bump CACHE_VERSION whenever you change any file,
    then reload the app twice (or close & reopen). */
-const CACHE_VERSION = "grimoire-v40";
-const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+const CACHE_VERSION = "grimoire-v41";
+const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
+  // rules data, in the order index.html loads it
+  "./data/rules.js", "./data/effects.js", "./data/subclasses.js", "./data/spells.js", "./data/links-5etools.js", "./data/origins.js"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE_VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -19,6 +21,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return; // let API calls (Open5e) hit the network directly
+  if (url.pathname.includes("/tests/")) return; // self-tests: never cached, always the current file
 
   if (e.request.mode === "navigate") {
     // network-first for the page itself, so new versions arrive quickly
